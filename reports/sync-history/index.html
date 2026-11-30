@@ -339,7 +339,8 @@ selectMs('f-a', Object.entries(ACC).map(([k, o]) => [k, o.n]), false);
 selectMs('f-s', STATUS_OPTIONS.map(x => [x, x]), true);
 
 // To integration defaults to the accounting company (support, Hendrick) — visible in the field, cleared with ×
-const DEFAULTS = {q:'', from:'', to:'', i:'', a:'qbo', s:[]};
+// All filters start empty, like production (Ignat 2026-11-30: the To integration default is gone)
+const DEFAULTS = {q:'', from:'', to:'', i:'', a:'', s:[]};
 let F = {...DEFAULTS, s: []};
 var toTouched = false, booted = false;   // set when the user changes To integration themselves
 const inputs = { q:'f-q', from:'f-from', to:'f-to' }, sels = { i:'f-i', a:'f-a', s:'f-s' };
@@ -366,7 +367,6 @@ function applyFilters() {
   Object.entries(sels).forEach(([k, id]) => F[k] = Array.isArray(SEL[id].value) ? [...SEL[id].value] : SEL[id].value);
   /* Review round 1, fix 1: an ID search looks across every accounting company. If To integration is still the
      default the user never touched, it clears to All, visibly, so the field and the list agree. */
-  if (F.q && !toTouched && F.a === DEFAULTS.a) { F.a = ''; syncing = true; setSel('f-a', ''); syncing = false; }
   render(); saveUrl();
 }
 function resetFilters() { STATE = ''; toTouched = false; F = {...DEFAULTS, q: '', s: []}; writeFields(); render(); saveUrl(); }
@@ -378,8 +378,7 @@ function toggleSort() { sortDir = sortDir === 'desc' ? 'asc' : 'desc'; render();
 function saveUrl() {
   const q = new URLSearchParams();
   if (F.q) q.set('q', F.q); if (F.from) q.set('from', F.from); if (F.to) q.set('to', F.to); if (F.i) q.set('from_int', F.i);
-  if (F.a !== DEFAULTS.a) q.set('to_int', F.a || 'all'); if (F.s.length) q.set('status', F.s.join(',')); if (sortDir !== 'desc') q.set('sort', 'asc');
-  if (toTouched) q.set('to_set', '1');
+  if (F.a) q.set('to_int', F.a); if (F.s.length) q.set('status', F.s.join(',')); if (sortDir !== 'desc') q.set('sort', 'asc');
   history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
 }
 function loadUrl(qs) {
@@ -402,7 +401,7 @@ function head(v) {
 }
 // "No syncs" captured (SyncsHistoryTable.tsx customNoDataText). When search/filters narrow the list, a Reset filters
 // button (existing label, zero new copy) sits under it, so "filtered out" is never a dead end (review round 1).
-const filtersActive = () => !!(F.q || F.from || F.to || F.i || F.s.length || (F.a && F.a !== DEFAULTS.a));
+const filtersActive = () => !!(F.q || F.from || F.to || F.i || F.s.length || F.a);
 const emptyRow = () => `<tr><td class="table-empty" colspan="6"><div data-copy="captured">No syncs</div>${filtersActive() ? '<button type="button" class="btn-text" id="empty-reset" onclick="resetFilters()">Reset filters</button>' : ''}</td></tr>`;
 const LOADING = `<tr><td class="table-empty" colspan="6"><span class="spinner" role="status" aria-label="Loading"></span></td></tr>`;
 const ERROR = `<tr><td class="table-empty" colspan="6">[live copy not captured]</td></tr>`;   // production error text not captured
@@ -420,8 +419,8 @@ function renderFlat() {
   setRange(list.length);
 }
 /* Grouped version: one row per transaction, collapsed. A transaction is listed if any of its syncs
-   matches the filters; the parent shows the latest status of all its syncs. Syncs that don't match
-   are folded behind "Show N other syncs". Pagination counts transactions. */
+   matches the filters; the parent shows the latest status of all its syncs. Expanding shows every
+   sync of the transaction (Ignat 2026-11-30). Pagination counts transactions. */
 let GROUPS = [];
 function renderGrouped() {
   GROUPS = T.map(t => { const syncs = [...t.syncs].sort(dir); return { t, syncs, m: syncs.map(s => match(t, s)) }; })
@@ -431,13 +430,13 @@ function renderGrouped() {
     if (syncs.length === 1) return `<tr class="row-clickable" data-sync="${syncs[0][0]}" tabindex="0" onclick="openRow(event)" onkeydown="if(event.key==='Enter')openRow(event)">${syncRow(t, syncs[0], `<span class="row-toggle-spacer"></span>${txLink(t)}`).replace(`<td>${syncLink(syncs[0][0])}</td>`, `<td>${syncLink(syncs[0][0])}</td>`)}</tr>`;
     const latest = t.syncs.reduce((x, y) => key(x) > key(y) ? x : y);
     const accs = [...new Set(syncs.map(s => s[2]))];
-    const others = m.filter(x => !x).length;
+    const others = 0;   // expanding shows ALL syncs of the transaction, filters only decide which transactions are listed (Ignat 2026-11-30)
     const parent = `<tr class="grp row-clickable" data-g="${gi}" onclick="toggle(${gi}, event)">
       <td><button class="row-toggle" type="button" aria-expanded="false" aria-label="Show syncs"><span class="material-icons">chevron_right</span></button>${txLink(t)}</td>
       <td data-copy="proposed">${syncs.length} syncs</td><td>${co(INT[t.i])}</td>
       <td>${accs.length > 1 ? `<span data-copy="proposed">${accs.length} companies</span>` : co(ACC[accs[0]])}</td>
       <td>${date(latest[3])}</td><td>${pill(latest[4])}</td></tr>`;
-    const kids = syncs.map((s, k) => `<tr class="child row-clickable ${m[k] ? 'match' : 'other'}" data-of="${gi}" data-sync="${s[0]}" tabindex="0" onclick="openRow(event)" onkeydown="if(event.key==='Enter')openRow(event)" hidden>
+    const kids = syncs.map((s, k) => `<tr class="child row-clickable match" data-of="${gi}" data-sync="${s[0]}" tabindex="0" onclick="openRow(event)" onkeydown="if(event.key==='Enter')openRow(event)" hidden>
       <td></td><td>${syncLink(s[0])}</td><td></td><td>${co(ACC[s[2]])}</td><td>${date(s[3])}</td><td>${pill(s[4])}</td></tr>`).join('');
     const more = others ? `<tr class="child others-row" data-of="${gi}" hidden><td></td><td colspan="5"><button class="btn-text others" type="button" aria-expanded="false" data-n="${others}" onclick="toggleOthers(${gi}, this)" data-copy="proposed">Show ${others} other sync${others === 1 ? '' : 's'}</button></td></tr>` : '';
     return parent + kids + more;
