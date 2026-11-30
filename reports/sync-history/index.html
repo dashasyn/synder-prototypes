@@ -209,7 +209,29 @@ const FLAT = T.flatMap(t => t.syncs.map(s => ({t, s}))).sort((a,b) => key(b.s) -
 /* ---------- rendering: flat list, one row per sync (Ignat 2026-11-10) ---------- */
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const co = o => `<span class="integration-name" title="${esc(o.n)}"><img class="integration-logo" src="${LOGO + o.logo}" alt=""><span>${esc(o.n)}</span></span>`;
-const pill = s => `<span class="status status-${STATUS[s] || 'grey'}">${esc(s)}</span>`;
+/* Status tooltips on hover (Ignat 2026-11-30). Captured: synder-ui PerTxnDashboard/ui/syncBlock/SyncStatusList.tsx
+   (same white CommonTooltip on the status chip). "Excluded from sync" has no tooltip in production → proposed copy. */
+const STATUS_TIP = {
+  'Synced': 'Synder successfully recorded the transaction in your books.',
+  'Skipped': 'Synder found the same transaction in your books and skipped it to avoid creating a duplicate.',
+  'Failed': 'Synder could not complete the sync.',
+  'Rollback failed': 'Synder tried to roll back the synced transaction from your books, but the rollback was not completed.',
+  'Not parsed': 'Synder imported the transaction, but the transaction type is not supported for sync yet.',
+  'Synced with rule failed': 'The transaction synced to your books, but the related Smart Rule was not applied.',
+  'Synced with warnings': 'Synder completed the sync, but there is extra information you may need to review.',
+  'Deleted with warnings': 'The rollback was completed, but some related details may still remain in your books.',
+  'Canceled': 'The sync was stopped before Synder could complete it.',
+  'Rollback canceled': 'The rollback was stopped before Synder could complete it.',
+  'Ready to sync': 'The transaction was imported into Synder, but has not been synced to your accounting system yet.',
+  'Deleted': 'Synder successfully rolled back the synced transaction from your books.',
+  'In progress': 'Synder is actively syncing the transaction.',
+  'Scheduled': 'The transaction is queued for sync.',
+  'Rollback in progress': 'Synder is actively rolling back the synced transaction from your books.',
+  'Rollback scheduled': 'The transaction is queued for rollback.',
+  'Pending': 'The payment has not been finalized by the payment processor yet.',
+  'Excluded from sync': 'Synder didn\'t sync the transaction because your settings exclude it.',   // proposed
+};
+const pill = s => `<span class="status status-${STATUS[s] || 'grey'}" data-tip="${esc(STATUS_TIP[s] || '')}"${s === 'Excluded from sync' ? ' data-copy="proposed"' : ' data-copy="captured"'}>${esc(s)}</span>`;
 const date = d => d ? esc(d) : '';                                   // production leaves it empty when the sync never started
 // captured behaviour: both IDs open in a new tab (IdComponent.tsx, target="_blank"). Transaction ID goes to the
 // transaction in the source integration, e.g. Stripe (transactionDetailsLink; Ignat 2026-11-27). Dead link in the prototype.
@@ -220,12 +242,13 @@ const txLink = t => `<span class="copyable" style="width:${TX_W}px"><a class="ta
 const COPY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm-1 4H8c-1.1 0-1.99.9-1.99 2L6 21c0 1.1.89 2 1.99 2H19c1.1 0 2-.9 2-2V11l-6-6zM8 21V7h6v5h5v9H8z"/></svg>';
 const copyBtn = (v) => `<button type="button" class="copy-btn" data-copy-value="${esc(v)}" aria-label="Copy ID">${COPY_SVG}</button>`;
 const TIP = document.createElement('div'); TIP.className = 'tooltip'; TIP.setAttribute('role', 'tooltip'); document.body.appendChild(TIP);
-function showTip(el, text) { const r = el.getBoundingClientRect(); TIP.textContent = text; TIP.style.left = (r.left + scrollX) + 'px'; TIP.style.top = (r.bottom + scrollY + 5) + 'px'; TIP.classList.add('is-open'); TIP._for = el; }
+function showTip(el, text) { const r = el.getBoundingClientRect(); TIP.textContent = text; TIP.style.top = (r.bottom + scrollY + 5) + 'px'; TIP.classList.add('is-open'); TIP._for = el;
+  TIP.style.left = (Math.max(8, Math.min(r.left, document.documentElement.clientWidth - TIP.offsetWidth - 16)) + scrollX) + 'px'; }   // keep it on screen in the last column
 function hideTip(el) { if (!el || TIP._for === el) { TIP.classList.remove('is-open'); TIP._for = null; } }
-const tipText = el => el.classList.contains('copy-btn') ? (el.classList.contains('is-copied') ? 'Copied' : 'Copy')
+const tipText = el => el.dataset.tip ? el.dataset.tip : el.classList.contains('copy-btn') ? (el.classList.contains('is-copied') ? 'Copied' : 'Copy')
   : (el.scrollWidth > el.clientWidth ? el.dataset.full : '');   // full ID only when it is cut, like CommonTextCutter
-['mouseover', 'focusin'].forEach(ev => document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('.copy-btn, .copyable-text[data-full]'); if (!el) return; const t = tipText(el); t ? showTip(el, t) : hideTip(); }));
-['mouseout', 'focusout'].forEach(ev => document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('.copy-btn, .copyable-text[data-full]'); if (el && !el.contains(e.relatedTarget)) hideTip(el); }));
+['mouseover', 'focusin'].forEach(ev => document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('.copy-btn, .copyable-text[data-full], .status[data-tip]'); if (!el) return; const t = tipText(el); t ? showTip(el, t) : hideTip(); }));
+['mouseout', 'focusout'].forEach(ev => document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('.copy-btn, .copyable-text[data-full], .status[data-tip]'); if (el && !el.contains(e.relatedTarget)) hideTip(el); }));
 document.addEventListener('click', async e => {
   const b = e.target.closest('.copy-btn'); if (!b) return;
   e.stopPropagation();
