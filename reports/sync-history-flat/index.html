@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Troubleshooting · Sync history</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<link rel="stylesheet" href="../../ui-kit/synder-ui-kit.css">
+<link rel="stylesheet" href="../../ui-kit/proposed.css">
+<!-- Flat-only copy of reports/sync-history (2026-12-01). Rebuilt 2026-11-27 from ui-kit/starter + core/frontend/src/pages/syncsHistory (14 Nov).
+     Kit classes and tokens only; .table-link and .row-toggle come from ui-kit/proposed.css.
+     data-copy="proposed" = my copy; data-copy="captured" = from production code. -->
+<style>#tbl td{white-space:nowrap} #tbl .integration-name{max-width:100%;vertical-align:middle} #tbl .integration-name span{overflow:hidden;text-overflow:ellipsis}</style>
+</head>
+<body>
+<div class="synder-app">
+  <header class="topbar topbar--app">
+    <div class="topbar-org"><span class="sidebar-org-avatar">PE</span><span class="topbar-org-name">Per transaction test</span><span class="material-icons">expand_more</span></div>
+    <div class="topbar-right">
+      <div class="topbar-balance"><span>Balance:</span> <b>1000</b><span class="topbar-meter"><span style="width:96%"></span></span></div>
+      <a class="topbar-link">How it works?</a>
+      <button class="topbar-icon" aria-label="Notifications"><span class="material-icons">notifications</span></button>
+      <button class="topbar-icon" aria-label="Help"><span class="material-icons">help_outline</span><span class="material-icons topbar-caret">expand_more</span></button>
+      <button class="topbar-icon" aria-label="Account"><span class="material-icons">person</span><span class="material-icons topbar-caret">expand_more</span></button>
+    </div>
+  </header>
+  <div class="synder-layout">
+    <!-- Sidebar as on production Troubleshooting (Ignat's screenshot 2026-11-30): Transactions open, Troubleshooting active.
+         Troubleshooting carries no label (SidebarAdditionalLabel.tsx: "the row has no room for one"); Period lock = Beta; Dashboard = New. -->
+    <nav class="sidebar sidebar--notch" aria-label="Main">
+      <a class="sidebar-item"><span class="material-icons">space_dashboard</span><span>Dashboard</span><span class="sidebar-badge">New</span></a>
+      <a class="sidebar-item sidebar-item--group open"><span class="material-icons">swap_horiz</span><span>Transactions</span><span class="material-icons sidebar-chevron">expand_less</span></a>
+      <a class="sidebar-item sidebar-item--child"><span class="material-icons">table_chart</span><span>Transactions list</span></a>
+      <a class="sidebar-item sidebar-item--child"><span class="material-icons">download_for_offline</span><span>Import activity log</span></a>
+      <a class="sidebar-item sidebar-item--child"><span class="material-icons">description</span><span>Transaction reconciliation</span></a>
+      <a class="sidebar-item sidebar-item--child"><span class="material-icons">event</span><span>Period lock</span><span class="sidebar-badge sidebar-badge--beta">Beta</span></a>
+      <a class="sidebar-item sidebar-item--child active" aria-current="page"><span class="material-icons">manage_search</span><span>Troubleshooting</span></a>
+      <a class="sidebar-item sidebar-item--group"><span class="material-icons">account_tree</span><span>Smart rules</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+      <a class="sidebar-item sidebar-item--group"><span class="material-icons">shopping_cart</span><span>Invoicing</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+      <a class="sidebar-item sidebar-item--group"><span class="material-icons">trending_up</span><span>Analytics</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+      <a class="sidebar-item"><span class="material-icons">event_repeat</span><span>Revenue recognition</span></a>
+      <a class="sidebar-item"><span class="material-icons">smart_toy</span><span>AI workflows</span></a>
+      <a class="sidebar-item"><span class="material-icons">hub</span><span>AI Hub</span></a>
+    </nav>
+
+    <main class="synder-page">
+      <!-- captured: synder-ui Monitoring/ui/MonitoringLayout.tsx (title + subtitle) and MonitoringTabs.tsx (3 tabs).
+           Tab order per Ignat 2026-11-30: Synchronization issues · Import activity log · Sync history · Health Check · Sync speed. -->
+      <div class="synder-page-header">
+        <div class="synder-page-header-text">
+          <h1 class="synder-page-title" data-copy="captured">Troubleshooting</h1>
+          <p class="synder-page-subtitle" data-copy="captured">View how your data is flowing and catch problems early.</p>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" style="margin-top:16px">
+        <div class="tab" role="tab" tabindex="0" aria-selected="false" data-tab="issues">Synchronization issues</div>
+        <div class="tab" role="tab" tabindex="0" aria-selected="false" data-tab="imports">Import activity log</div>
+        <div class="tab active" role="tab" tabindex="0" aria-selected="true" data-tab="history" data-copy="proposed">Sync history</div>
+        <div class="tab" role="tab" tabindex="0" aria-selected="false" data-tab="health">Health Check</div>
+        <div class="tab" role="tab" tabindex="0" aria-selected="false" data-tab="speed">Sync speed</div>
+      </div>
+      <div id="other-tab" role="tabpanel" hidden><p class="text-secondary" id="other-tab-text"></p></div>
+      <div id="history-tab" role="tabpanel">
+      <!-- Tab intro line, same place and style as Import activity log's (ImportActivityLogHeader.tsx: body2, secondary) -->
+      <p class="synder-page-subtitle" id="tab-intro" data-copy="proposed" style="margin-bottom:16px">Every sync of each transaction to your books, including re-syncs and syncs that were later deleted or rolled back.</p>
+      <div class="synder-list-block">
+        <form class="synder-filter-bar" id="filters" onsubmit="applyFilters(); return false">
+          <div class="synder-filter-bar-fields">
+            <div class="form-field" style="width:260px"><label class="form-label" for="f-q">Search</label>
+              <input class="input input-search" id="f-q" type="search" autocomplete="off" data-copy="proposed" placeholder="Search by transaction or sync ID"></div>
+            <div class="form-field"><span class="form-label">Sync date</span>
+              <span class="synder-filter-bar-fields"><input id="f-from" class="input" type="date" aria-label="Sync date from" style="width:150px"><input id="f-to" class="input" type="date" aria-label="Sync date to" style="width:150px"></span></div>
+            <div class="form-field" style="width:220px"><span class="form-label">From integration</span>
+              <div class="select-ms" id="f-i" style="width:100%" aria-label="From integration"></div></div>
+            <div class="form-field" style="width:260px"><span class="form-label">To integration</span>
+              <div class="select-ms" id="f-a" style="width:100%" aria-label="To integration"></div></div>
+            <div class="form-field" style="width:220px"><span class="form-label">Sync status</span>
+              <div class="select-ms" id="f-s" style="width:100%" aria-label="Sync status"></div></div>
+          </div>
+          <div class="synder-filter-bar-actions"><button class="btn" type="submit" id="f-apply">Apply</button><button class="btn-outlined" type="button" id="f-reset" onclick="resetFilters()">Reset filters</button></div>
+        </form>
+
+        <div class="table-wrap">
+          <table class="synder-table" id="tbl"></table>
+        </div>
+
+        <div class="synder-pagination"><span class="synder-pagination-rows">Rows per page: <select aria-label="Rows per page"><option>25</option><option>50</option><option>100</option></select></span><span class="synder-pagination-range" id="range"></span><span class="synder-pagination-pages"><button aria-label="First page" disabled><span class="material-icons">first_page</span></button><button aria-label="Previous page" disabled><span class="material-icons">chevron_left</span></button><button aria-current="page">1</button><button id="p2">2</button><button id="p3">3</button><button id="p4">4</button><button aria-label="Next page"><span class="material-icons">chevron_right</span></button><button aria-label="Last page"><span class="material-icons">last_page</span></button></span></div>
+      </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<script>
+/* ---------------------------------------------------------------------------
+   Data. Every story below is lifted from Ignat's production screenshots
+   (2026-09-30); the companies of several orgs are combined into one org so all
+   patterns fit on one page. Filler single-sync rows follow screenshot "Stripe
+   Test (sandbox)": one webhook per transaction, synced once, same minute.
+--------------------------------------------------------------------------- */
+const LOGO = '../../ui-kit/logos/';
+const INT = {
+  shop:   {n:'lilys-shop-test (Shopify)', logo:'shopify-square.svg'},
+  stripe: {n:'mzkt.by (Stripe)',          logo:'stripe-square.svg'},
+};
+const ACC = {
+  qbo:    {n:'Sandbox Company US 62ce (QuickBooks Online)', logo:'quickbooks-square.svg'},
+  syn:    {n:'QB PT Demo - Shopify (Synder)',              logo:'synder-square-color.svg'},
+};
+/* captured: core/frontend/src/types/common.ts SyncStatusDisplayLabel + SyncsStatusColumn.tsx colours,
+   mapped to kit status classes (production orange = kit yellow). */
+const STATUS = {
+  'Failed':'red', 'Rollback failed':'red',
+  'Synced with rule failed':'yellow', 'Canceled':'yellow', 'Rollback canceled':'yellow', 'Synced with warnings':'yellow',
+  'Skipped':'yellow', 'Deleted with warnings':'yellow',
+  'Synced':'green', 'Excluded from sync':'green',
+  'In progress':'blue', 'Scheduled':'blue', 'Rollback in progress':'blue', 'Rollback scheduled':'blue',
+  'Ready to sync':'dark-blue',
+  'Pending':'grey', 'Not parsed':'grey',
+  'Deleted':'black',
+};
+
+// seeded random so the page is stable between loads
+let seed = 20260930;
+const rnd = () => (seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648;
+const AB = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const rs = n => Array.from({length:n}, () => AB[Math.floor(rnd()*AB.length)]).join('');
+// Stripe ids carry the account chunk mid-string (…E4pygkgelb…) — the unique part is the tail
+const stripeId = (p, root) => `${p}_${root || ('3T' + rs(4))}E4pygkgelb${rs(8)}`;
+const shopId = () => '189147' + String(Math.floor(10000000 + rnd()*89999999));
+
+// transaction stories: [integration, txnId, [[syncId, webhook, target, 'Sep 29 10:25' | null, status], ...]]
+const T = [];
+const add = (i, id, syncs) => T.push({i, id, syncs});
+
+// captured: lilys-shop-test, deleted then re-synced to both targets
+add('shop','18914723922149',[[773920,1178185,'syn','Sep 29, 2026 10:25','Synced'],[773919,1178185,'qbo','Sep 29, 2026 10:25','Synced'],
+                              [773917,1178185,'syn','Sep 29, 2026 10:07','Deleted'],[773916,1178185,'qbo','Sep 29, 2026 10:07','Deleted']]);
+add('shop','18914703376613',[[773893,1178128,'syn','Sep 29, 2026 09:44','Synced'],[773892,1178128,'qbo','Sep 29, 2026 09:44','Synced'],
+                              [773889,1178128,'syn','Sep 29, 2026 09:29','Deleted with warnings'],[773888,1178128,'qbo','Sep 29, 2026 09:30','Deleted']]);
+
+// fill in with a timeline of stories, newest first
+const stories = [];
+const P = (fn) => stories.push(fn);
+let sid = 774420, wh = 1189500;
+const nextSid = () => (sid -= 1 + Math.floor(rnd()*3));
+const nextWh  = () => (wh  -= 1 + Math.floor(rnd()*4));
+
+// captured shape: charge + refund of the same payment, each to both targets (webhooks differ)
+P(() => { const wc = nextWh(), wr = nextWh();
+  add('stripe', stripeId('re','3UE8nf'), [[nextSid(),wr,'syn','Sep 30, 2026 10:34','Synced'],[nextSid(),wr,'qbo','Sep 30, 2026 10:34','Synced']]);
+  add('stripe', stripeId('ch','3UE8nf'), [[nextSid(),wc,'syn','Sep 30, 2026 10:34','Synced'],[nextSid(),wc,'qbo','Sep 30, 2026 10:34','Synced']]); });
+
+// rollback running right now
+P(() => { const w = nextWh(); const a = nextSid(), b = nextSid();
+  add('shop', shopId(), [[a,w,'qbo','Sep 30, 2026 09:12','Rollback in progress'],[b,w,'syn','Sep 30, 2026 09:12','Synced']]); });
+
+// captured shape: canceled on Synder, synced on QBO
+P(() => { const w = nextWh(); const a = nextSid(), b = nextSid();
+  add('stripe', stripeId('re'), [[a,w,'syn','Sep 30, 2026 03:35','Canceled'],[b,w,'qbo','Sep 30, 2026 03:35','Synced']]); });
+
+// failed (connection lost) then synced after reconnect
+P(() => { const w = nextWh(); const a = nextSid(), b = nextSid(), c = nextSid();
+  add('stripe', stripeId('ch'), [[a,w,'qbo','Sep 29, 2026 16:02','Synced'],[b,w,'syn','Sep 29, 2026 16:02','Synced'],[c,w,'qbo','Sep 29, 2026 08:41','Failed']]); });
+
+// "webhook can be different": the order was edited in Shopify and re-imported
+P(() => { const w1 = nextWh(), w2 = w1 - 211; const a = nextSid(), b = nextSid(), c = nextSid(), d = nextSid();
+  add('shop', shopId(), [[a,w1,'qbo','Sep 29, 2026 14:20','Synced'],[b,w1,'syn','Sep 29, 2026 14:20','Synced'],
+                         [c,w2,'qbo','Sep 28, 2026 11:03','Synced with warnings'],[d,w2,'syn','Sep 28, 2026 11:03','Synced']]); });
+
+// captured shape: Deleted (Synder) + Skipped (QBO), then both synced
+P(() => { const w = nextWh(); const a = nextSid(), b = nextSid(), c = nextSid(), d = nextSid();
+  add('stripe', stripeId('ch'), [[a,w,'syn','Sep 28, 2026 08:11','Synced'],[b,w,'qbo','Sep 28, 2026 08:11','Synced'],
+                                 [c,w,'syn','Sep 28, 2026 08:01','Deleted'],[d,w,'qbo','Sep 28, 2026 08:01','Skipped']]); });
+
+// captured shape: payout skipped three times, weeks apart (720820 → 736478 → 744054)
+P(() => { const w = 786478; add('stripe', stripeId('po','1TFOFU'), [[nextSid(),w,'qbo','Sep 27, 2026 16:24','Skipped'],[nextSid()-9000,w,'qbo','Sep 12, 2026 18:05','Skipped'],[nextSid()-24000,w,'qbo','Aug 30, 2026 12:53','Skipped']]); });
+
+// captured shape: deleted with warnings, then synced again (744057 → 747498)
+P(() => { const w = 1072215; add('stripe', stripeId('po','1Ttdc0'), [[nextSid(),w,'qbo','Sep 27, 2026 21:48','Synced'],[nextSid()-3400,w,'qbo','Sep 17, 2026 16:24','Deleted with warnings']]); });
+
+// captured shape: canceled before it ever ran — no sync date (720805)
+P(() => { const w = 758122; add('stripe', stripeId('po','1TCr6B'), [[nextSid(),w,'qbo','Sep 26, 2026 12:52','Skipped'],[nextSid()-5000,w,'qbo',null,'Canceled','Sep 12, 2026 09:00']]); });
+
+// rule failed on one target
+P(() => { const w = nextWh(); add('shop', shopId(), [[nextSid(),w,'qbo','Sep 26, 2026 09:30','Synced with rule failed'],[nextSid(),w,'syn','Sep 26, 2026 09:30','Synced']]); });
+
+// in flight right now: scheduled / in progress / ready to sync
+P(() => { const w = nextWh(); add('stripe', stripeId('ch'), [[nextSid(),w,'qbo','Sep 30, 2026 10:41','In progress'],[nextSid(),w,'syn','Sep 30, 2026 10:41','Scheduled']]); });
+P(() => { const w = nextWh(); add('shop', shopId(), [[nextSid(),w,'qbo',null,'Ready to sync','Sep 30, 2026 10:20']]); });
+// rollback stuck, then retried
+P(() => { const w = nextWh(); add('stripe', stripeId('in'), [[nextSid(),w,'qbo','Sep 29, 2026 17:05','Rollback scheduled'],[nextSid(),w,'qbo','Sep 29, 2026 16:58','Rollback failed'],[nextSid(),w,'qbo','Sep 25, 2026 12:00','Synced']]); });
+P(() => { const w = nextWh(); add('shop', shopId(), [[nextSid(),w,'syn','Sep 28, 2026 13:12','Rollback canceled'],[nextSid(),w,'syn','Sep 27, 2026 08:40','Synced']]); });
+// excluded by settings, pending, not parsed
+P(() => { const w = nextWh(); add('stripe', stripeId('po'), [[nextSid(),w,'qbo','Sep 27, 2026 11:30','Excluded from sync']]); });
+P(() => { const w = nextWh(); add('shop', shopId(), [[nextSid(),w,'qbo',null,'Pending','Sep 26, 2026 15:10']]); });
+P(() => { const w = nextWh(); add('stripe', stripeId('ch'), [[nextSid(),w,'syn',null,'Not parsed','Sep 26, 2026 11:44']]); });
+
+// run the stories, interleaving single-sync filler (screenshot "Stripe Test (sandbox)")
+const fillerDays = ['Sep 30, 2026 08:00','Sep 30, 2026 07:40','Sep 29, 2026 18:11','Sep 29, 2026 11:52','Sep 28, 2026 15:05','Sep 28, 2026 10:04','Sep 27, 2026 09:26','Sep 26, 2026 17:48','Sep 26, 2026 10:12','Sep 25, 2026 10:12'];
+const filler = (d) => {
+    const both = rnd() < .45, w = nextWh(), i = rnd() < .6 ? 'stripe' : 'shop';
+    const id = i === 'stripe' ? stripeId(rnd() < .8 ? 'ch' : 'in') : shopId();
+    add(i, id, both ? [[nextSid(),w,'syn',d,'Synced'],[nextSid(),w,'qbo',d,'Synced']] : [[nextSid(),w,'qbo',d,'Synced']]);
+};
+// one filler between stories keeps every story on page 1 of the grouped view; older filler makes page 2
+stories.forEach((fn, k) => { fn(); filler(fillerDays[Math.min(k, fillerDays.length-1)]); });
+['Sep 25, 2026 10:12','Sep 25, 2026 09:58','Sep 24, 2026 17:31','Sep 24, 2026 12:06','Sep 24, 2026 08:44','Sep 23, 2026 19:20','Sep 23, 2026 11:15','Sep 22, 2026 16:40','Sep 22, 2026 09:03','Sep 21, 2026 14:27','Sep 21, 2026 10:10','Sep 20, 2026 18:55','Sep 20, 2026 08:31','Sep 19, 2026 15:02','Sep 19, 2026 09:47','Sep 18, 2026 13:36','Sep 18, 2026 07:59','Sep 17, 2026 20:14']
+  .forEach(d => { filler(d); filler(d); });
+
+// newest first by sync date (a sync that never started sorts by when it was queued), then by id
+const key = s => Date.parse(s[3] || s[5]) * 1e6 + s[0];
+T.forEach(t => t.syncs.sort((a,b) => key(b) - key(a)));
+T.sort((a,b) => key(b.syncs[0]) - key(a.syncs[0]));
+const FLAT = T.flatMap(t => t.syncs.map(s => ({t, s}))).sort((a,b) => key(b.s) - key(a.s));
+
+/* ---------- rendering: flat list, one row per sync (Ignat 2026-11-10) ---------- */
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+// Full company name in the white tooltip on hover, always — as production (Syncs history ToCompaniesColumn.tsx: Tooltip title=uiName, bottom-start)
+const co = o => `<span class="integration-name"><img class="integration-logo" src="${LOGO + o.logo}" alt=""><span data-tip="${esc(o.n)}">${esc(o.n)}</span></span>`;
+/* Status tooltips on hover (Ignat 2026-11-30). Captured: synder-ui PerTxnDashboard/ui/syncBlock/SyncStatusList.tsx
+   (same white CommonTooltip on the status chip). "Excluded from sync" has no tooltip in production → proposed copy. */
+const STATUS_TIP = {
+  'Synced': 'Synder successfully recorded the transaction in your books.',
+  'Skipped': 'Synder found the same transaction in your books and skipped it to avoid creating a duplicate.',
+  'Failed': 'Synder could not complete the sync.',
+  'Rollback failed': 'Synder tried to roll back the synced transaction from your books, but the rollback was not completed.',
+  'Not parsed': 'Synder imported the transaction, but the transaction type is not supported for sync yet.',
+  'Synced with rule failed': 'The transaction synced to your books, but the related Smart Rule was not applied.',
+  'Synced with warnings': 'Synder completed the sync, but there is extra information you may need to review.',
+  'Deleted with warnings': 'The rollback was completed, but some related details may still remain in your books.',
+  'Canceled': 'The sync was stopped before Synder could complete it.',
+  'Rollback canceled': 'The rollback was stopped before Synder could complete it.',
+  'Ready to sync': 'The transaction was imported into Synder, but has not been synced to your accounting system yet.',
+  'Deleted': 'Synder successfully rolled back the synced transaction from your books.',
+  'In progress': 'Synder is actively syncing the transaction.',
+  'Scheduled': 'The transaction is queued for sync.',
+  'Rollback in progress': 'Synder is actively rolling back the synced transaction from your books.',
+  'Rollback scheduled': 'The transaction is queued for rollback.',
+  'Pending': 'The payment has not been finalized by the payment processor yet.',
+  'Excluded from sync': 'Synder didn\'t sync the transaction because your settings exclude it.',   // proposed
+};
+const pill = s => `<span class="status status-${STATUS[s] || 'grey'}" data-tip="${esc(STATUS_TIP[s] || '')}"${s === 'Excluded from sync' ? ' data-copy="proposed"' : ' data-copy="captured"'}>${esc(s)}</span>`;
+const date = d => d ? esc(d) : '';                                   // production leaves it empty when the sync never started
+// captured behaviour: both IDs open in a new tab (IdComponent.tsx, target="_blank"). Transaction ID goes to the
+// transaction in the source integration, e.g. Stripe (transactionDetailsLink; Ignat 2026-11-27). Dead link in the prototype.
+// Option 3 (Ignat 2026-11-27): Transaction ID = truncated blue link; hover → full ID tooltip (only when cut) + grey copy icon.
+const txLink = t => `<span class="copyable" style="width:${TX_W}px"><a class="table-link copyable-text" href="#" target="_blank" rel="noopener" onclick="return false" data-full="${esc(t.id)}" aria-label="${esc(t.id)}, opens in ${t.i === 'stripe' ? 'Stripe' : 'Shopify'}">${esc(t.id)}</a>${copyBtn(t.id)}</span>`;
+// captured: CopyToClipboardIconButton — tooltip "Copy" → "Copied" for 2 s; failure "Couldn't copy to clipboard."
+// Icon = MUI FileCopyOutlined, as in production; aria-label "Copy ID" captured from Summary preview
+const COPY_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 1H4c-1.1 0-2 .9-2 2v14h2V3h12V1zm-1 4H8c-1.1 0-1.99.9-1.99 2L6 21c0 1.1.89 2 1.99 2H19c1.1 0 2-.9 2-2V11l-6-6zM8 21V7h6v5h5v9H8z"/></svg>';
+const copyBtn = (v) => `<button type="button" class="copy-btn" data-copy-value="${esc(v)}" aria-label="Copy ID">${COPY_SVG}</button>`;
+const TIP = document.createElement('div'); TIP.className = 'tooltip'; TIP.setAttribute('role', 'tooltip'); document.body.appendChild(TIP);
+function showTip(el, text) { const r = el.getBoundingClientRect(); TIP.textContent = text; TIP.style.top = (r.bottom + scrollY + 5) + 'px'; TIP.classList.add('is-open'); TIP._for = el;
+  TIP.style.left = (Math.max(8, Math.min(r.left, document.documentElement.clientWidth - TIP.offsetWidth - 16)) + scrollX) + 'px'; }   // keep it on screen in the last column
+function hideTip(el) { if (!el || TIP._for === el) { TIP.classList.remove('is-open'); TIP._for = null; } }
+const tipText = el => el.dataset.tip ? el.dataset.tip : el.classList.contains('copy-btn') ? (el.classList.contains('is-copied') ? 'Copied' : 'Copy')
+  : (el.scrollWidth > el.clientWidth ? el.dataset.full : '');   // full ID only when it is cut, like CommonTextCutter
+['mouseover', 'focusin'].forEach(ev => document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('.copy-btn, .copyable-text[data-full], [data-tip]'); if (!el) return; const t = tipText(el); t ? showTip(el, t) : hideTip(); }));
+['mouseout', 'focusout'].forEach(ev => document.addEventListener(ev, e => { const el = e.target.closest && e.target.closest('.copy-btn, .copyable-text[data-full], [data-tip]'); if (el && !el.contains(e.relatedTarget)) hideTip(el); }));
+document.addEventListener('click', async e => {
+  const b = e.target.closest('.copy-btn'); if (!b) return;
+  e.stopPropagation();
+  let ok = false;
+  try { await navigator.clipboard.writeText(b.dataset.copyValue); ok = true; }
+  catch { const ta = document.createElement('textarea'); ta.value = b.dataset.copyValue; document.body.appendChild(ta); ta.select(); ok = document.execCommand('copy'); ta.remove(); }
+  b.dataset.label = b.dataset.label || b.getAttribute('aria-label'); b.classList.toggle('is-copied', ok); b.setAttribute('aria-label', ok ? 'Copied' : b.dataset.label);
+  showTip(b, ok ? 'Copied' : "Couldn't copy to clipboard.");
+  clearTimeout(b._t); b._t = setTimeout(() => { b.classList.remove('is-copied'); b.setAttribute('aria-label', b.dataset.label); if (TIP._for === b && !b.matches(':hover')) hideTip(b); else if (TIP._for === b) showTip(b, 'Copy'); }, 2000);
+}, true);
+// Fixed ID boxes, like production's fixed 182px column: hover reveals the icon inside, never widens the column
+const TX_W = 182, SY_W = 84;
+const DETAILS = 'details.html';   // placeholder page (Ignat 2026-11-27); real sync details are out of scope
+// The row opens sync details, so Sync ID is plain text, not a link (Ignat 2026-11-27; production: link)
+const syncLink = id => `<span class="copyable" style="width:${SY_W}px"><span class="copyable-text">${id}</span>${copyBtn(id)}</span>`;
+/* Row click works like Stripe and Shopify (Ignat 2026-11-27): a click opens sync details on the same page;
+   Cmd/Ctrl+click or middle-click opens a new tab, Shift+click a new window — the browser's own link shortcuts.
+   A click on a link/button inside the row only does that thing; finishing a text selection does nothing. */
+const selecting = () => String(window.getSelection()).length > 0;
+function openRow(e) {
+  if (e.target.closest('a, button') || selecting()) return;
+  const tr = e.target.closest('tr'); const id = tr && tr.querySelector('.copy-btn[data-copy-value]:not([data-tx])');
+  const url = DETAILS + (tr && tr.dataset.sync ? '?sync=' + tr.dataset.sync : '');
+  if (e.metaKey || e.ctrlKey || e.button === 1) window.open(url, '_blank', 'noopener');
+  else if (e.shiftKey) window.open(url, '_blank', 'noopener,popup');
+  else location.assign(url);
+}
+document.addEventListener('auxclick', e => { const r = e.target.closest('tr.row-clickable'); if (r && e.button === 1 && r.getAttribute('onclick')) openRow(e); });
+document.addEventListener('mousedown', e => { if (e.button === 1 && e.target.closest('tr.row-clickable') && !e.target.closest('a')) e.preventDefault(); });   // no autoscroll on middle-click
+const PAGE = 25;
+let sortDir = 'desc';
+
+// captured: production Status filter options, production order (demo.synderapp.com/sync/list, 2026-09-30)
+const STATUS_OPTIONS = ['Canceled','Synced','Synced with warnings','Failed','In progress','Rollback canceled','Rollback failed',
+  'Rollback in progress','Rollback scheduled','Synced with rule failed','Scheduled','Skipped','Excluded from sync','Deleted',
+  'Deleted with warnings','Pending','Not parsed','Ready to sync'];
+/* Filters use the kit's .select-ms (react-select replica): × clears, only shown when a value is set.
+   Placeholder "All" is captured from production (/sync/list filter bar). Sync status is multi-select, as in production. */
+const SEL = {};
+function selectMs(id, options, multi) {
+  const el = document.getElementById(id);
+  const st = SEL[id] = { value: multi ? [] : '', multi, options, el };
+  el.innerHTML = `<div class="select-ms-control" tabindex="0" role="combobox" aria-expanded="false"><span class="select-ms-value"></span>
+    <button type="button" class="select-clear" aria-label="Clear">close</button><span class="select-sep"></span><span class="select-arrow">expand_more</span></div>
+    <div class="select-ms-menu" role="listbox">${options.map(([v, l]) => multi
+      ? `<label class="select-ms-option"><input class="checkbox" type="checkbox" value="${esc(v)}"> ${esc(l)}</label>`
+      : `<div class="select-ms-option" role="option" data-v="${esc(v)}">${esc(l)}</div>`).join('')}</div>`;
+  const ctl = el.querySelector('.select-ms-control');
+  ctl.addEventListener('click', e => { if (e.target.closest('.select-clear')) return; const o = !el.classList.contains('open'); closeAll(); el.classList.toggle('open', o); ctl.setAttribute('aria-expanded', o); });
+  ctl.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); ctl.click(); } if (e.key === 'Escape') closeAll(); });
+  el.querySelector('.select-clear').addEventListener('click', e => { e.stopPropagation(); setSel(id, multi ? [] : ''); });
+  if (multi) el.querySelectorAll('input').forEach(i => i.addEventListener('change', () => setSel(id, [...el.querySelectorAll('input:checked')].map(x => x.value))));
+  else el.querySelectorAll('.select-ms-option').forEach(o => o.addEventListener('click', () => { setSel(id, o.dataset.v); closeAll(); }));
+  setSel(id, st.value);
+}
+function setSel(id, v) {
+  const st = SEL[id]; st.value = v;
+  const has = st.multi ? v.length > 0 : !!v;
+  const label = !has ? 'All' : st.multi ? (v.length === 1 ? v[0] : `${v.length} items selected`) : st.options.find(o => o[0] === v)[1];
+  const val = st.el.querySelector('.select-ms-value');
+  val.textContent = label; val.classList.toggle('is-placeholder', !has); val.title = has ? label : '';
+  st.el.querySelector('.select-clear').style.display = has ? '' : 'none';
+  if (id === 'f-a' && !syncing && booted) toTouched = true;   // kit sets display, so [hidden] alone doesn't hide it
+  if (st.multi) st.el.querySelectorAll('input').forEach(i => i.checked = v.includes(i.value));
+}
+function closeAll() { document.querySelectorAll('.select-ms.open').forEach(e => { e.classList.remove('open'); e.querySelector('.select-ms-control').setAttribute('aria-expanded', 'false'); }); }
+document.addEventListener('click', e => { if (!e.target.closest('.select-ms')) closeAll(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeAll(); });
+selectMs('f-i', Object.entries(INT).map(([k, o]) => [k, o.n]), false);
+selectMs('f-a', Object.entries(ACC).map(([k, o]) => [k, o.n]), false);
+selectMs('f-s', STATUS_OPTIONS.map(x => [x, x]), true);
+
+// To integration defaults to the accounting company (support, Hendrick) — visible in the field, cleared with ×
+// All filters start empty, like production (Ignat 2026-11-30: the To integration default is gone)
+const DEFAULTS = {q:'', from:'', to:'', i:'', a:'', s:[]};
+let F = {...DEFAULTS, s: []};
+var toTouched = false, booted = false;   // set when the user changes To integration themselves
+const inputs = { q:'f-q', from:'f-from', to:'f-to' }, sels = { i:'f-i', a:'f-a', s:'f-s' };
+const dayStart = v => Date.parse(v + 'T00:00:00'), dayEnd = v => Date.parse(v + 'T23:59:59');
+function match(t, s) {
+  if (F.i && t.i !== F.i) return false;
+  if (F.a && s[2] !== F.a) return false;
+  if (F.s.length && !F.s.includes(s[4])) return false;
+  if (F.from || F.to) {
+    if (!s[3]) return false;
+    const d = Date.parse(s[3]);
+    if (F.from && d < dayStart(F.from)) return false;
+    if (F.to && d > dayEnd(F.to)) return false;
+  }
+  if (F.q) { const q = F.q.toLowerCase(); if (!(t.id.toLowerCase().includes(q) || String(s[0]).includes(q) || String(s[1]).includes(q))) return false; }
+  return true;
+}
+var syncing = false;
+function writeFields() { syncing = true; try { writeFields0(); } finally { syncing = false; } }
+function writeFields0() { Object.entries(inputs).forEach(([k, id]) => document.getElementById(id).value = F[k]); Object.entries(sels).forEach(([k, id]) => setSel(id, Array.isArray(F[k]) ? [...F[k]] : F[k])); }
+function applyFilters() {
+  closeAll(); STATE = '';
+  Object.entries(inputs).forEach(([k, id]) => F[k] = document.getElementById(id).value.trim());
+  Object.entries(sels).forEach(([k, id]) => F[k] = Array.isArray(SEL[id].value) ? [...SEL[id].value] : SEL[id].value);
+  /* Review round 1, fix 1: an ID search looks across every accounting company. If To integration is still the
+     default the user never touched, it clears to All, visibly, so the field and the list agree. */
+  render(); saveUrl();
+}
+function resetFilters() { STATE = ''; toTouched = false; F = {...DEFAULTS, q: '', s: []}; writeFields(); render(); saveUrl(); }
+
+// Sync date sorts, newest first by default (support, Alex: production orders by sync ID)
+function toggleSort() { sortDir = sortDir === 'desc' ? 'asc' : 'desc'; render(); saveUrl(); }
+/* Review round 1, fix 2: applied search, filters and sort live in the address, so Back from sync details
+   (and a Cmd+click tab) restores the same list. */
+function saveUrl() {
+  const q = new URLSearchParams();
+  if (F.q) q.set('q', F.q); if (F.from) q.set('from', F.from); if (F.to) q.set('to', F.to); if (F.i) q.set('from_int', F.i);
+  if (F.a) q.set('to_int', F.a); if (F.s.length) q.set('status', F.s.join(',')); if (sortDir !== 'desc') q.set('sort', 'asc');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + location.hash);
+}
+function loadUrl(qs) {
+  if (qs.get('q')) F.q = qs.get('q'); if (qs.get('from')) F.from = qs.get('from'); if (qs.get('to')) F.to = qs.get('to');
+  if (qs.get('from_int')) F.i = qs.get('from_int'); if (qs.get('to_int')) F.a = qs.get('to_int') === 'all' ? '' : qs.get('to_int');
+  if (qs.get('status')) F.s = qs.get('status').split(','); if (qs.get('sort') === 'asc') sortDir = 'asc'; toTouched = qs.get('to_set') === '1';
+}
+
+let variant = 1;
+const dir = (a, b) => sortDir === 'desc' ? key(b) - key(a) : key(a) - key(b);
+function head(v) {
+  const c = v === 1 ? ['Sync ID','Transaction ID'] : ['Transaction ID','Sync ID'];
+  // ID columns shrink to their fixed ID box (width:1%), so spare table width goes to the integration columns, not to blank space after the IDs (Ignat 2026-11-27)
+  return `<thead><tr><th style="width:1%${v === 2 ? ';padding-left:40px' : ''}">${c[0]}</th><th style="width:1%">${c[1]}</th><th>From integration</th><th>To integration</th>
+    <th class="sortable sorted${sortDir === 'desc' ? ' desc' : ''}" aria-sort="${sortDir === 'desc' ? 'descending' : 'ascending'}" tabindex="0" onclick="toggleSort()" onkeydown="if(event.key==='Enter')toggleSort()">Sync date</th>
+    <th>Sync status</th></tr></thead>`;
+}
+// "No syncs" captured (SyncsHistoryTable.tsx customNoDataText). When search/filters narrow the list, a Reset filters
+// button (existing label, zero new copy) sits under it, so "filtered out" is never a dead end (review round 1).
+const filtersActive = () => !!(F.q || F.from || F.to || F.i || F.s.length || F.a);
+const emptyRow = () => `<tr><td class="table-empty" colspan="6"><div data-copy="captured">No syncs</div>${filtersActive() ? '<button type="button" class="btn-text" id="empty-reset" onclick="resetFilters()">Reset filters</button>' : ''}</td></tr>`;
+const LOADING = `<tr><td class="table-empty" colspan="6"><span class="spinner" role="status" aria-label="Loading"></span></td></tr>`;
+const ERROR = `<tr><td class="table-empty" colspan="6">[live copy not captured]</td></tr>`;   // production error text not captured
+function setRange(n) {
+  const pages = Math.ceil(n / PAGE);
+  document.getElementById('range').textContent = n ? `1–${Math.min(PAGE, n)} of ${n}` : '0–0 of 0';
+  ['p2','p3','p4'].forEach((id, k) => document.getElementById(id).style.display = k + 2 <= pages ? '' : 'none');
+}
+function renderFlat() {
+  const list = FLAT.filter(({t, s}) => match(t, s)).sort((a, b) => dir(a.s, b.s));
+  const rows = list.slice(0, PAGE).map(({t, s}) => `<tr class="row-clickable" data-sync="${s[0]}" tabindex="0" onclick="openRow(event)" onkeydown="if(event.key==='Enter')openRow(event)">
+    <td>${syncLink(s[0])}</td><td>${txLink(t)}</td><td>${co(INT[t.i])}</td><td>${co(ACC[s[2]])}</td>
+    <td>${date(s[3])}</td><td>${pill(s[4])}</td></tr>`).join('');
+  document.getElementById('tbl').innerHTML = head(1) + `<tbody>${rows || emptyRow()}</tbody>`;
+  setRange(list.length);
+}
+/* States by URL: ?state=loading | error | empty. ?webhookId=… narrows the list, as in production
+   (we dropped the Webhook column, so the ID lands in Search, which matches webhook IDs too). */
+const QS = new URLSearchParams(location.search);
+let STATE = QS.get('state') || '';
+function renderState() {
+  if (STATE !== 'loading' && STATE !== 'error') return false;
+  document.getElementById('tbl').innerHTML = head(variant) + `<tbody>${STATE === 'loading' ? LOADING : ERROR}</tbody>`;
+  setRange(0); return true;
+}
+const render = () => renderState() || renderFlat();
+// Flat list only (copy of reports/sync-history without the grouped variant, Ignat 2026-12-01)
+function setVariant(v) { variant = 1; render(); }
+let webhookQ = QS.get('webhookId') || '';
+F = {...DEFAULTS, s: []};
+if (webhookQ) { F.q = webhookQ; F.a = ''; }   // entry from a webhook: search across every accounting company
+if (STATE === 'empty') { F.q = '000000'; STATE = ''; }
+loadUrl(QS);
+writeFields();
+booted = true;
+// Other Troubleshooting tabs are outside this prototype: clicking one says so instead of doing nothing
+document.querySelectorAll('.tabs .tab').forEach(t => t.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.click(); } }));
+document.querySelectorAll('.tabs .tab').forEach(t => t.addEventListener('click', () => {
+  document.querySelectorAll('.tabs .tab').forEach(x => { x.classList.toggle('active', x === t); x.setAttribute('aria-selected', x === t); });
+  const h = t.dataset.tab === 'history';
+  document.getElementById('history-tab').hidden = !h; document.getElementById('other-tab').hidden = h;
+  if (!h) document.getElementById('other-tab-text').textContent = `[${t.textContent} tab — not part of this prototype]`;
+}));
+setVariant(1);
+</script>
+</body>
+</html>
