@@ -7,9 +7,10 @@
 <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
 <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
 <link rel="stylesheet" href="../../ui-kit/synder-ui-kit.css">
+<link rel="stylesheet" href="../../ui-kit/proposed.css">
 <!-- Troubleshooting → Health check before the first run, for Per transaction and Summary Sync.
      Captured: tab order + labels, page title/subtitle, live empty-state line, Run check modal, running banner
-     (synder-ui src/projects/mvp/HealthCheck, read 2026-12-02). Proposed: empty-state titles A–D, in the kit .empty-state (production NoReportsCard pattern: centred title, secondary line, primary button).
+     (synder-ui src/projects/mvp/HealthCheck, read 2026-12-02). Proposed: titles A–D in a promo hero (Stripe Checkout / Payment links pattern, ui-kit/proposed.css .promo-hero*); the preview uses real check names and status labels with mock results.
      The <style> below is page layout only; it restyles no kit component. -->
 <style>
   [hidden] { display: none !important; }
@@ -135,14 +136,21 @@ const TITLES = {
   d: 'Find problems before they reach your reports'
 };
 function desc(){
-  if (S.mode === 'ss') return 'Health check reviews your settings and the summaries for a period you choose. It lists what needs attention and how to fix each item. Checks run only when you start them.';
+  if (S.mode === 'ss') return 'Health check reviews your settings and the summaries for a period you choose. It lists what needs attention and how to fix each item.';
   return S.acc === 'qbo'
     ? 'Health check reviews your settings, the transactions synced in a period you choose, and your QuickBooks books. It lists what needs attention and how to fix each item.'
-    : 'Health check reviews your settings and the transactions synced in a period you choose. It lists what needs attention and how to fix each item. Checks run only when you start them.';
+    : 'Health check reviews your settings and the transactions synced in a period you choose. It lists what needs attention and how to fix each item.';
 }
-function covers(){
-  if (S.mode === 'ss') return 'Checks settings, summaries and products.';
-  return S.acc === 'qbo' ? 'Checks settings, synced transactions and QuickBooks books.' : 'Checks settings and synced transactions.';
+function points(){
+  if (S.mode === 'ss') return [['tune','Settings: connections, sync frequency, time zones, tax'],['summarize','Summaries: missing days, overlaps, failed or partial syncs'],['inventory_2','Products and mapping: unmapped groups, unverified products']];
+  const p = [['tune','Settings: connections, auto-sync, clearing accounts'],['sync','Synced transactions: failed, rolled back or slow syncs']];
+  if (S.acc === 'qbo') p.push(['menu_book','QuickBooks books: uncategorized accounts, undeposited funds']);
+  return p;
+}
+/* illustration only: real check names + status labels from code, mock results */
+function preview(){
+  if (S.mode === 'ss') return [['Overlapping summaries','Failed · High'],['Unsynced summaries','Failed · Medium'],['Unmapped groups','Failed · Medium'],['Channel connection','Passed check']];
+  return [['Auto-sync — Stripe','Failed · Medium'], S.acc === 'qbo' ? ['Uncategorized accounts','Failed · High'] : ['Rolled back and canceled syncs','Failed · High'], ['Failed transactions','Failed · Medium'], ['Clearing account consistency','Passed check']];
 }
 
 /* ---------- state ---------- */
@@ -188,13 +196,18 @@ function renderBody(){
       + '<div class="hc-live-empty" data-testid="empty-live"><p style="margin:0">'+esc(LIVE_LINE)+'</p><button class="btn" type="button" data-run>Run check</button></div>';
     return;
   }
-  const extra = S.v === 'd' ? '<div class="empty-state-desc" data-testid="covers">'+esc(covers())+'</div>' : '';
-  el.innerHTML = '<div class="empty-state" data-testid="empty-guide">'
-    + '<div class="empty-state-icon material-icons" style="font-size:48px">monitor_heart</div>'
-    + '<div class="empty-state-title" data-testid="title">'+esc(TITLES[S.v])+'</div>'
-    + '<div class="empty-state-desc" data-testid="desc">'+esc(S.v === 'd' ? 'Health check lists what needs attention and how to fix each item. Checks run only when you start them.' : desc())+'</div>'
-    + extra
-    + '<button class="btn" type="button" data-run>Run check</button></div>';
+  const pts = S.v === 'd' ? '<ul class="promo-hero-points">'+points().map(([i,t]) => '<li><span class="material-icons">'+i+'</span><span>'+esc(t)+'</span></li>').join('')+'</ul>' : '';
+  el.innerHTML = '<section class="promo-hero" data-testid="empty-guide">'
+    + '<div><h2 class="promo-hero-title" data-testid="title">'+esc(TITLES[S.v])+'</h2>'
+    + '<p class="promo-hero-text" data-testid="desc">'+esc(S.v === 'd' ? 'Health check lists what needs attention and how to fix each item. It looks at:' : desc())+'</p>'
+    + pts
+    + '<div class="promo-hero-actions"><button class="btn btn-lg" type="button" data-run>Run check</button></div>'
+    + '<p class="promo-hero-note">Checks run only when you start them.</p></div>'
+    + '<div class="promo-hero-stage" aria-hidden="true" data-testid="preview"><div class="promo-preview">'
+    + '<div class="promo-preview-bar"><span class="promo-preview-dot"></span><span class="promo-preview-dot"></span><span class="promo-preview-dot"></span></div>'
+    + '<div class="promo-preview-head"><span>Health check</span><span class="status status-red">'+preview().filter(r => r[1] !== 'Passed check').length+' issues to fix</span></div>'
+    + preview().map(([n,st]) => '<div class="promo-preview-row"><span>'+esc(n)+'</span><span class="status '+(st === 'Failed · High' ? 'status-red' : st === 'Failed · Medium' ? 'status-yellow' : 'status-green')+'">'+esc(st)+'</span></div>').join('')
+    + '</div></div></section>';
 }
 function render(){ renderSwitch(); renderTabs(); renderBanner(); renderBody(); writeHash(); }
 
