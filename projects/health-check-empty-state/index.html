@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Health check — empty state</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<link rel="stylesheet" href="../../ui-kit/synder-ui-kit.css">
+<link rel="stylesheet" href="../../ui-kit/proposed.css">
+<!-- Troubleshooting → Health check before the first run, for Per transaction and Summary Sync.
+     Captured: tab order + labels, page title/subtitle, live empty-state line, Run check modal, running banner
+     (synder-ui src/projects/mvp/HealthCheck, read 2026-12-02). Proposed: empty-state variants A–D.
+     The <style> below is page layout only; it restyles no kit component. -->
+<style>
+  [hidden] { display: none !important; }
+  .variant-switch { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--color-grey); color: var(--color-white); padding: 8px 20px; font-size: 14px; }
+  .variant-switch .vs-label { font-weight: 500; opacity: .75; font-size: 14px; }
+  .variant-switch .vs-opts { display: flex; gap: 4px; background: rgba(255,255,255,.1); border-radius: 6px; padding: 3px; }
+  .variant-switch button { background: none; border: none; color: rgba(255,255,255,.75); font-family: inherit; font-size: 14px; padding: 5px 12px; border-radius: 4px; cursor: pointer; white-space: nowrap; }
+  .variant-switch button:hover { color: var(--color-white); }
+  .variant-switch button.on { background: var(--color-white); color: var(--text-primary); font-weight: 500; }
+  .vs-sep { width: 1px; height: 20px; background: rgba(255,255,255,.2); }
+  .hc-toolbar { display: flex; justify-content: flex-end; gap: 8px; margin: 16px 0; }
+  .hc-live-empty { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 48px 16px; }
+  .hc-banner { margin-top: 16px; align-items: center; }
+  .hc-banner .hc-msg { flex: 1; min-width: 0; }
+  .tab .sidebar-badge { margin-left: 6px; }
+  .tab a { color: inherit; text-decoration: none; }
+  .period-row { display: flex; gap: 16px; }
+  .period-row .form-field { flex: 1; margin: 0; }
+  .check-groups { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
+  .check-group h3 { margin: 0 0 8px; font-size: 14px; line-height: 20px; font-weight: 500; }
+  .check-group .checkbox-wrap { display: flex; margin: 0 0 6px; }
+  .modal-scroll { max-height: 60vh; overflow-y: auto; }
+  .muted { color: var(--text-secondary); margin: 12px 0 0; }
+  .modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.4); align-items: center; justify-content: center; z-index: 200; }
+</style>
+</head>
+<body>
+<div class="variant-switch">
+  <span class="vs-label">Sync mode</span>
+  <div class="vs-opts">
+    <button id="m-pt" onclick="setMode('pt')">Per transaction</button>
+    <button id="m-ss" onclick="setMode('ss')">Summary Sync</button>
+  </div>
+  <span class="vs-sep"></span>
+  <span class="vs-label">Empty state</span>
+  <div class="vs-opts">
+    <button id="v-live" onclick="setVar('live')">Live today</button>
+    <button id="v-a" onclick="setVar('a')">A · Find problems</button>
+    <button id="v-b" onclick="setVar('b')">B · Organization's health</button>
+    <button id="v-c" onclick="setVar('c')">C · What needs attention</button>
+    <button id="v-d" onclick="setVar('d')">D · A + what it checks</button>
+  </div>
+  <span class="vs-sep" id="acc-sep"></span>
+  <span class="vs-label" id="acc-label">Books</span>
+  <div class="vs-opts" id="acc-opts">
+    <button id="a-qbo" onclick="setAcc('qbo')">QuickBooks</button>
+    <button id="a-xero" onclick="setAcc('xero')">Xero</button>
+  </div>
+</div>
+<div class="synder-app">
+  <header class="topbar topbar--app">
+    <div class="topbar-org"><span class="sidebar-org-avatar">AC</span><span class="topbar-org-name">Acme Corp</span><span class="material-icons">expand_more</span></div>
+    <div class="topbar-right">
+      <div class="topbar-balance"><span>Balance:</span> <b>9,682</b><span class="topbar-meter"><span style="width:96%"></span></span></div>
+      <a class="topbar-link">How it works?</a>
+      <button class="topbar-icon" aria-label="Notifications"><span class="material-icons">notifications</span></button>
+      <button class="topbar-icon" aria-label="Help"><span class="material-icons">help_outline</span><span class="material-icons topbar-caret">expand_more</span></button>
+      <button class="topbar-icon" aria-label="Account"><span class="material-icons">person</span><span class="material-icons topbar-caret">expand_more</span></button>
+    </div>
+  </header>
+  <div class="synder-layout">
+    <nav class="sidebar sidebar--notch" aria-label="Main">
+      <a class="sidebar-item"><span class="material-icons">dashboard</span><span>Dashboard</span></a>
+      <a class="sidebar-item sidebar-item--group"><span class="material-icons">swap_horiz</span><span>Transactions</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+      <a class="sidebar-item active"><span class="material-icons">troubleshoot</span><span>Troubleshooting</span></a>
+      <a class="sidebar-item"><span class="material-icons">smart_toy</span><span>AI Hub</span></a>
+      <a class="sidebar-item"><span class="material-icons">settings</span><span>Settings</span></a>
+    </nav>
+
+    <main class="synder-page">
+      <div class="synder-page-header">
+        <div class="synder-page-header-text">
+          <h1 class="synder-page-title">Troubleshooting</h1>
+          <p class="synder-page-subtitle">View how your data is flowing and catch problems early.</p>
+        </div>
+      </div>
+      <div class="tabs" role="tablist" id="ts-tabs"></div>
+      <div id="hc-banner"></div>
+      <div id="hc-body"></div>
+    </main>
+  </div>
+</div>
+
+<div class="modal-bg" id="run-modal" role="dialog" aria-modal="true" aria-labelledby="run-title">
+  <div class="modal modal-md">
+    <div class="modal-header"><span id="run-title">Run check</span></div>
+    <div class="modal-body modal-scroll" id="run-body"></div>
+    <div class="modal-footer">
+      <button class="btn-outlined" type="button" id="run-cancel">Cancel</button>
+      <button class="btn" type="button" id="run-go">Run check</button>
+    </div>
+  </div>
+</div>
+
+<div class="synder-toast-stack" id="toasts"></div>
+
+<script>
+/* ---------- captured from code (synder-ui HealthCheck, core catalog) ---------- */
+const TABS = {
+  pt: [['Synchronization issues'],['Import activity log'],['Sync speed'],['HC'],['Posted records']],
+  ss: [['HC'],['Import issues'],['Import activity log']]
+};
+const CHECKS = {
+  core: ['Accounting connection','Auto-sync','QuickBooks invoice auto-apply conflict','Clearing account consistency','Failed transactions','Integration sync health','Rolled back and canceled syncs','Import activity','Multi-currency account mapping','Sync duration','Amazon settlement coverage','Sync count','Rule attribution'],
+  books: ['Uncategorized accounts','Unapplied & undeposited','Receivables & payables aging','Material movements'],
+  ss: ['Accounting active','Channel connection','Sync frequency','Multicurrency','Time zones','Import health','Period not imported','Channel no activity','Summary date range coverage','Overlapping summaries','Partially fetched summaries','Unsynced summaries','Partially synced summaries','Failed adjustment','Rolled back summaries','Rollback leftovers','Failed summaries','Attention required','Unmapped groups','Tax config','Products unverified']
+};
+const LIVE_LINE = 'No Health check results yet. Run the check to find setup and sync problems.';
+const ALREADY = 'A check is already running. Your period and check selection were not used. Run the check again when it finishes.';
+
+/* ---------- proposed copy ---------- */
+const TITLES = {
+  a: 'Find problems before they reach your reports',
+  b: "Check your organization's health",
+  c: 'See what needs attention in your organization',
+  d: 'Find problems before they reach your reports'
+};
+function desc(){
+  if (S.mode === 'ss') return 'Health check reviews your settings and the summaries for a period you choose. It lists what needs attention and how to fix each item.';
+  return S.acc === 'qbo'
+    ? 'Health check reviews your settings, the transactions synced in a period you choose, and your QuickBooks books. It lists what needs attention and how to fix each item.'
+    : 'Health check reviews your settings and the transactions synced in a period you choose. It lists what needs attention and how to fix each item.';
+}
+function bullets(){
+  if (S.mode === 'ss') return ['Settings: accounting and channel connections, sync frequency, time zones, tax','Summaries: missing days, overlaps, partial or failed syncs, unmapped groups','Products: items that still need to be verified'];
+  const b = ['Settings: connections, auto-sync, clearing accounts, currency mapping','Synced transactions: failed, rolled back or slow syncs, import gaps'];
+  if (S.acc === 'qbo') b.push('QuickBooks books: uncategorized accounts, undeposited funds, aging');
+  return b;
+}
+const NOTE = 'Checks run when you start them. You can pick a period of up to 30 days.';
+
+/* ---------- state ---------- */
+const S = { mode: 'pt', v: 'a', acc: 'qbo', running: null };
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TODAY = new Date('2026-12-03T00:00:00');
+const iso = d => d.toISOString().slice(0,10);
+const fmt = s => new Date(s+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'});
+
+function readHash(){
+  const [m,v,a] = location.hash.replace('#','').split('/');
+  if (m === 'pt' || m === 'ss') S.mode = m;
+  if (['live','a','b','c','d'].includes(v)) S.v = v;
+  if (a === 'qbo' || a === 'xero') S.acc = a;
+}
+function writeHash(){ history.replaceState(null,'','#'+S.mode+'/'+S.v+'/'+S.acc); }
+function setMode(m){ S.mode = m; S.running = null; render(); }
+function setVar(v){ S.v = v; render(); }
+function setAcc(a){ S.acc = a; render(); }
+
+function renderSwitch(){
+  ['pt','ss'].forEach(m => document.getElementById('m-'+m).classList.toggle('on', S.mode===m));
+  ['live','a','b','c','d'].forEach(v => document.getElementById('v-'+v).classList.toggle('on', S.v===v));
+  ['qbo','xero'].forEach(a => document.getElementById('a-'+a).classList.toggle('on', S.acc===a));
+  const showAcc = S.mode === 'pt';
+  ['acc-sep','acc-label','acc-opts'].forEach(id => document.getElementById(id).hidden = !showAcc);
+}
+function renderTabs(){
+  document.getElementById('ts-tabs').innerHTML = TABS[S.mode].map(([t]) => t === 'HC'
+    ? '<div class="tab active" role="tab" aria-selected="true">Health check<span class="sidebar-badge sidebar-badge--beta">Beta</span></div>'
+    : '<div class="tab" role="tab" aria-selected="false">'+esc(t)+'</div>').join('');
+}
+function renderBanner(){
+  const el = document.getElementById('hc-banner');
+  if (!S.running){ el.innerHTML=''; return; }
+  el.innerHTML = '<div class="alert alert-info alert-progress hc-banner" role="status"><span class="spinner"></span><span class="hc-msg" id="run-msg">Health check is running for '
+    + fmt(S.running.from)+' – '+fmt(S.running.to)+'. The table updates when the run ends. Reload the page to see the latest status.</span><button class="btn-outlined" type="button" id="btn-reload">Reload</button></div>';
+}
+function renderBody(){
+  const el = document.getElementById('hc-body');
+  if (S.v === 'live'){
+    el.innerHTML = '<div class="hc-toolbar"><button class="btn-outlined" type="button" id="btn-log">Activity log</button><button class="btn" type="button" data-run>Run check</button></div>'
+      + '<div class="hc-live-empty" data-testid="empty-live"><p style="margin:0">'+esc(LIVE_LINE)+'</p><button class="btn" type="button" data-run>Run check</button></div>';
+    return;
+  }
+  const list = S.v === 'd' ? '<ul class="empty-guide-list">'+bullets().map(b => '<li><span class="material-icons">check_circle</span><span>'+esc(b)+'</span></li>').join('')+'</ul>' : '';
+  const d = S.v === 'd' ? '<p class="empty-guide-desc">It lists what needs attention and how to fix each item. It looks at:</p>' : '<p class="empty-guide-desc" data-testid="desc">'+esc(desc())+'</p>';
+  el.innerHTML = '<div class="empty-guide" data-testid="empty-guide">'
+    + '<span class="empty-guide-icon"><span class="material-icons">monitor_heart</span></span>'
+    + '<h2 class="empty-guide-title" data-testid="title">'+esc(TITLES[S.v])+'</h2>'
+    + d + list
+    + '<div class="empty-guide-actions"><button class="btn" type="button" data-run>Run check</button></div>'
+    + '<p class="empty-guide-note">'+esc(NOTE)+'</p></div>';
+}
+function render(){ renderSwitch(); renderTabs(); renderBanner(); renderBody(); writeHash(); }
+
+/* ---------- Run check modal (captured behaviour) ---------- */
+function groups(){
+  if (S.mode === 'ss') return [['Summary Sync', CHECKS.ss]];
+  const g = [['Core', CHECKS.core]];
+  if (S.acc === 'qbo') g.push(['Books quality', CHECKS.books]);
+  return g;
+}
+function openRun(){
+  const body = document.getElementById('run-body');
+  const from = new Date(TODAY); from.setDate(from.getDate()-29);
+  if (S.running){
+    body.innerHTML = '<div class="alert alert-info" role="status"><span class="material-icons">info</span><span>'+esc(ALREADY)+'</span></div>';
+    document.getElementById('run-go').hidden = true;
+    document.getElementById('run-cancel').textContent = 'Close';
+  } else {
+    body.innerHTML = '<p class="muted" style="margin:0 0 12px">Changes here apply to this run only.</p>'
+      + '<div class="form-label">Period</div><div class="period-row">'
+      + '<div class="form-field"><input class="input" type="date" id="p-from" aria-label="Start date" value="'+iso(from)+'" max="'+iso(TODAY)+'"><span class="form-error-msg" id="e-from"></span></div>'
+      + '<div class="form-field"><input class="input" type="date" id="p-to" aria-label="End date" value="'+iso(TODAY)+'" max="'+iso(TODAY)+'"><span class="form-error-msg" id="e-to"></span></div></div>'
+      + '<span class="form-hint" id="p-hint">Select a period of 30 days or less.</span>'
+      + '<div id="e-checks"></div>'
+      + '<div class="check-groups">'+groups().map(([t,list]) => '<div class="check-group" role="group" aria-label="'+esc(t)+'"><h3>'+esc(t)+'</h3>'
+        + list.map((n,i) => '<label class="checkbox-wrap"><input type="checkbox" checked data-check>'+esc(n)+'</label>').join('')+'</div>').join('')+'</div>';
+    document.getElementById('run-go').hidden = false;
+    document.getElementById('run-cancel').textContent = 'Cancel';
+  }
+  document.getElementById('run-modal').classList.add('show');
+}
+function closeRun(){ document.getElementById('run-modal').classList.remove('show'); }
+function submitRun(){
+  const f = document.getElementById('p-from').value, t = document.getElementById('p-to').value;
+  const ef = document.getElementById('e-from'), et = document.getElementById('e-to'), hint = document.getElementById('p-hint');
+  ef.textContent = ''; et.textContent = ''; let ok = true;
+  if (!f){ ef.textContent = 'Required'; ok = false; }
+  if (!t){ et.textContent = 'Required'; ok = false; }
+  if (f && t){
+    const days = (new Date(t) - new Date(f)) / 864e5 + 1;
+    if (t > iso(TODAY)){ et.textContent = '[live copy not captured]'; ok = false; }
+    else if (f > t){ ef.textContent = '[live copy not captured]'; ok = false; }
+    else if (days > 30){ et.textContent = 'The period can be at most 30 days.'; ok = false; }
+  }
+  hint.hidden = et.textContent === 'The period can be at most 30 days.';
+  const any = [...document.querySelectorAll('[data-check]')].some(c => c.checked);
+  document.getElementById('e-checks').innerHTML = any ? '' : '<div class="alert alert-error" role="alert" style="margin-top:12px"><span class="material-icons">error_outline</span><span>Select at least one check.</span></div>';
+  if (!ok || !any) return;
+  S.running = { from: f, to: t };
+  closeRun(); render();
+}
+function toast(msg){
+  const t = document.createElement('div'); t.className = 'synder-toast synder-toast--info'; t.setAttribute('role','status');
+  t.innerHTML = '<span class="material-icons">info</span><span>'+esc(msg)+'</span>';
+  document.getElementById('toasts').appendChild(t); setTimeout(() => t.remove(), 5000);
+}
+document.addEventListener('click', e => {
+  const t = e.target;
+  if (t.closest('[data-run]')) return openRun();
+  if (t.closest('#run-cancel')) return closeRun();
+  if (t.closest('#run-go')) return submitRun();
+  if (t.closest('#btn-reload')) { S.running = null; return render(); }
+  if (t.closest('#btn-log')) return toast('[not in this prototype]');
+  if (t.id === 'run-modal') return closeRun();
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeRun(); });
+readHash(); render();
+</script>
+</body>
+</html>
