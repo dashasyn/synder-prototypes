@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RevRec balance variants</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<link rel="stylesheet" href="https://dashasyn.github.io/synder-prototypes/ui-kit/synder-ui-kit.css">
+<style>
+/* Page-only layout for the RevRec header. Kit components (alert, btn, tooltip, table, filters) are used as is. */
+:root{color-scheme:light}
+body{margin:0;font-family:var(--font-family);color:var(--text-primary)}
+.variant-switch{flex-wrap:wrap;row-gap:6px}
+.variant-switch .vs-opts{flex-wrap:wrap}
+.vs-row2{display:flex;align-items:center;gap:12px;background:var(--color-grey);color:#fff;padding:0 20px 10px;font-size:14px;flex-wrap:wrap}
+.vs-row2 .vs-label{opacity:.75;text-transform:uppercase}
+.vs-row2 .vs-opts{display:flex;gap:4px;background:rgba(255,255,255,.1);border-radius:6px;padding:3px}
+.vs-row2 button{background:none;border:none;color:rgba(255,255,255,.75);font:inherit;padding:5px 12px;border-radius:4px;cursor:pointer}
+.vs-row2 button.on{background:#fff;color:var(--text-primary)}
+.vs-row2 button:disabled{opacity:.35;cursor:default}
+.vs-row2 .vs-today{margin-left:auto;opacity:.9}
+
+/* Header stats: one row, same height as the live header */
+.rr-stats{display:flex;align-items:center;gap:24px;font-size:14px;line-height:20px;white-space:nowrap}
+.rr-stat{display:inline-flex;align-items:center;gap:6px;color:var(--text-secondary)}
+.rr-stat b{font-weight:400;color:var(--text-primary)}
+.rr-stats b{font-weight:400;color:var(--text-primary)}
+.rr-stats b.neg{color:var(--color-red)}
+.rr-refill{color:var(--text-secondary)}
+.rr-refill b{color:var(--color-green);font-weight:400}
+.rr-sep{width:1px;height:20px;background:var(--border-default)}
+.rr-bal-btn{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0;font:inherit;color:var(--text-secondary);cursor:pointer}
+.rr-bal-btn .dot{border-bottom:1px dotted var(--text-secondary)}
+.rr-bal-btn .material-icons{font-size:20px;color:var(--color-grey-50)}
+.rr-bal-wrap{position:relative}
+.help-icon{cursor:help}
+
+/* Balance forecast popover (menu surface from the kit tokens) */
+.rr-pop{position:absolute;top:calc(100% + 8px);right:-8px;z-index:50;width:420px;background:var(--bg-surface);border-radius:var(--radius-sm);box-shadow:var(--shadow-menu);padding:16px;white-space:normal;display:none;color:var(--text-primary)}
+.rr-pop.open{display:block}
+.rr-pop h3{margin:0 0 4px;font-size:16px;font-weight:600;letter-spacing:.5px;line-height:24px}
+.rr-pop .sub{margin:0 0 12px;color:var(--text-secondary)}
+.rr-tl{list-style:none;margin:0;padding:0}
+.rr-tl li{display:grid;grid-template-columns:64px 1fr auto 72px;gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--border-light)}
+.rr-tl li:first-child{border-top:0}
+.rr-tl .d{color:var(--text-secondary)}
+.rr-tl .chg{text-align:right;font-variant-numeric:tabular-nums}
+.rr-tl .bal{text-align:right;font-variant-numeric:tabular-nums;color:var(--text-secondary)}
+.rr-tl .neg{color:var(--color-red)}
+.rr-tl .pos{color:var(--color-green)}
+.rr-tl li.flag .what{color:var(--color-yellow)}
+.rr-tl li.flag.off .what{color:var(--text-secondary)}
+.rr-tl .note{display:block;color:var(--text-secondary);font-size:14px}
+.rr-pop .foot{margin:12px 0 0;padding-top:12px;border-top:1px solid var(--border-default);color:var(--text-secondary)}
+.rr-pop .foot a{display:inline-block;margin-top:8px}
+
+.rr-alert{margin:16px 0 0}
+.rr-alert .txt{flex:1}
+.rr-alert a{color:inherit;text-decoration:underline;white-space:nowrap;margin-left:4px}
+.synder-page-header + .rr-alert + .synder-list-block{margin-top:16px}
+
+
+/* v2: status chip + explanation popover */
+.rr-chip{border:0;font:inherit;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.rr-chip .material-icons{font-size:16px}
+.rr-pop{width:400px;left:auto;right:0}
+.rr-pop .big{font-size:20px;line-height:28px;margin:0 0 2px}
+.rr-pop .big small{font-size:14px;color:var(--text-secondary)}
+.rr-meter{position:relative;height:8px;border-radius:4px;background:var(--color-grey-10);margin:10px 0 4px;overflow:hidden}
+.rr-meter span{position:absolute;left:0;top:0;bottom:0;border-radius:4px;background:var(--color-primary)}
+.rr-meter.over span{background:var(--color-yellow)}
+.rr-meter.off span{background:var(--color-grey-50)}
+.rr-meter-l{display:flex;justify-content:space-between;color:var(--text-secondary);margin:0 0 12px}
+.rr-pop .story{margin:0 0 8px}
+.rr-pop .story b{font-weight:600}
+
+
+/* v3: variant 2 hover explanation */
+.rr-hover{position:relative;display:inline-flex;outline:none}
+.rr-hover b.dotted{border-bottom:1px dotted var(--text-secondary);cursor:help}
+.rr-hover .rr-pop{display:none;width:380px;top:calc(100% + 10px)}
+.rr-hover:hover .rr-pop,.rr-hover:focus-within .rr-pop{display:block}
+.rr-hover .rr-pop::before{content:'';position:absolute;left:0;right:0;top:-12px;height:12px}
+.rr-pop .sub{margin:0 0 4px;color:var(--text-secondary)}
+.rr-tl2{list-style:none;margin:0 0 12px;padding:0}
+.rr-tl2 li{display:grid;grid-template-columns:56px 1fr auto;gap:8px;align-items:baseline;padding:8px 0;border-top:1px solid var(--border-light)}
+.rr-tl2 .d{color:var(--text-secondary)}
+.rr-tl2 .v{text-align:right;font-variant-numeric:tabular-nums}
+.rr-tl2 .v.pos{color:var(--color-green)}
+.rr-tl2 .note{display:block;color:var(--text-secondary)}
+.rr-pop .verdict{margin:0 0 8px;padding:8px 12px;border-radius:4px}
+.rr-pop .verdict.ok{background:var(--color-green-light);color:var(--color-green)}
+.rr-pop .verdict.warn{background:var(--color-yellow-light);color:var(--color-yellow)}
+.rr-pop .verdict.muted{background:var(--color-grey-10);color:var(--text-secondary)}
+.rr-pop .foot2{margin:8px 0 0;color:var(--text-secondary)}
+.rr-alert b{font-weight:600}
+
+
+/* v5 hover card */
+.rr-hover{position:relative;display:inline-flex;margin-left:2px}
+.rr-hover .rr-pop{width:420px;right:-8px;box-shadow:none;border:1px solid var(--border-default)}
+.rr-pop .t{margin:0 0 8px;font-size:16px;font-weight:600;letter-spacing:.5px;line-height:24px;color:var(--text-primary)}
+.rr-tl2 li{grid-template-columns:52px 1fr 64px 64px !important}
+.rr-tl2 li.hd{padding:0 0 4px;border-top:0;color:var(--text-secondary)}
+.rr-tl2 .a{text-align:right;font-variant-numeric:tabular-nums}
+.rr-tl2 .a.neg{color:var(--color-red)}
+.rr-stat .help-icon{cursor:help}
+
+
+/* v7: variant 3 explanation card */
+.rr-pop3{width:380px !important}
+.rr-pop3 p{margin:0 0 8px}
+.rr-list{margin:0 0 8px;padding-left:18px}
+.rr-list li{margin:0 0 6px}
+.rr-list b,.rr-pop3 .out b{font-weight:600}
+.rr-pop3 .out b.neg,.rr-list b.neg{color:var(--color-red)}
+
+/* Mock filter bar like live Subscriptions */
+.sub-filters{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:flex-end}
+.sub-filters .form-field{margin:0}
+
+/* Review notes under the mock */
+.review{max-width:1100px;margin:0 auto;padding:24px 32px 48px;font-size:14px;line-height:20px;color:var(--text-secondary)}
+.review h2{font-size:16px;font-weight:600;letter-spacing:.5px;color:var(--text-primary);margin:0 0 8px}
+.review p{margin:0 0 8px}
+.review strong{color:var(--text-primary);font-weight:400}
+.tag-q{display:inline-block;background:var(--color-status-yellow-bg);color:var(--color-yellow);border-radius:4px;padding:0 6px;margin-right:6px}
+</style>
+</head>
+<body>
+<div class="variant-switch">
+  <span class="vs-label">Variant</span>
+  <div class="vs-opts" id="var-opts"><button data-v="1" class="on">1 · Two numbers</button><button data-v="2">2 · One number, table</button><button data-v="3">3 · One number, explained</button></div>
+</div>
+<div class="vs-row2" style="padding-top:2px">
+  <span class="vs-label">State</span>
+  <div class="vs-opts" id="vs-opts"></div>
+</div>
+<div class="vs-row2">
+  <span class="vs-label">Auto-upgrade</span>
+  <div class="vs-opts"><button id="au-on" class="on">On</button><button id="au-off">Off</button></div>
+  <span class="vs-today" id="vs-today"></span>
+</div>
+
+<div class="synder-app">
+  <header class="topbar topbar--app">
+    <div class="topbar-org"><span class="sidebar-org-avatar">MS</span><span class="topbar-org-name">Maple Street Media</span><span class="material-icons">expand_more</span></div>
+    <div class="topbar-right">
+      <div class="topbar-balance"><span>Balance:</span> <b>10000</b><span class="topbar-meter"><span style="width:96%"></span></span></div>
+      <a class="topbar-link">How it works?</a>
+      <button class="topbar-icon" aria-label="Notifications"><span class="material-icons">notifications</span></button>
+      <button class="topbar-icon" aria-label="Help"><span class="material-icons">help</span><span class="material-icons topbar-caret">expand_more</span></button>
+      <button class="topbar-icon" aria-label="Account"><span class="material-icons">person</span><span class="material-icons topbar-caret">expand_more</span></button>
+    </div>
+  </header>
+  <div class="synder-layout">
+    <nav class="sidebar sidebar--notch" aria-label="Main">
+      <a class="sidebar-item"><span class="material-icons">dashboard</span><span>Dashboard</span></a>
+      <a class="sidebar-item sidebar-item--group"><span class="material-icons">receipt_long</span><span>Transactions</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+      <a class="sidebar-item sidebar-item--group open"><span class="material-icons">price_check</span><span>Revenue recognition</span><span class="material-icons sidebar-chevron">expand_less</span></a>
+      <a class="sidebar-item sidebar-item--child active"><span>Subscriptions</span></a>
+      <a class="sidebar-item sidebar-item--child"><span>One-time sales</span></a>
+      <a class="sidebar-item sidebar-item--child"><span>Reports</span></a>
+      <a class="sidebar-item sidebar-item--child"><span>Settings</span></a>
+      <a class="sidebar-item sidebar-item--group"><span class="material-icons">settings</span><span>Settings</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+    </nav>
+    <main class="synder-page">
+      <div class="synder-page-header">
+        <div class="synder-page-header-text"><h1 class="synder-page-title">Subscriptions</h1></div>
+        <div class="synder-page-actions" style="display:flex;align-items:center;gap:24px">
+          <div class="rr-stats" id="rr-stats"></div>
+          <button class="btn-outlined btn-dropdown">Import data</button>
+        </div>
+      </div>
+      <div id="rr-alert"></div>
+      <div class="synder-list-block">
+        <div class="synder-filter-bar">
+          <div class="sub-filters">
+            <div class="form-field" style="width:220px"><label class="form-label" for="f-q">Search</label><input class="input input-search" id="f-q" placeholder="Search by ID or customer"></div>
+            <div class="form-field" style="width:140px"><label class="form-label" for="f-s">Start date</label><input class="input" id="f-s"></div>
+            <div class="form-field" style="width:140px"><label class="form-label" for="f-c">Cancelation date</label><input class="input" id="f-c"></div>
+            <div class="form-field" style="width:120px"><label class="form-label" for="f-src">Source</label><select class="select" id="f-src"><option>All</option></select></div>
+            <div class="form-field" style="width:120px"><label class="form-label" for="f-st">Status</label><select class="select" id="f-st"><option>All</option></select></div>
+          </div>
+          <div class="synder-filter-bar-actions"><button class="btn">Apply</button><button class="btn-outlined">Reset filters</button></div>
+        </div>
+        <div class="table-wrap">
+          <table class="synder-table">
+            <thead><tr><th>Customer / Subscription ID</th><th>Start date</th><th>Cancelation date</th><th>Source</th><th>Integration</th><th>Status</th><th class="col-actions"><span class="sr-only">Actions</span></th></tr></thead>
+            <tbody>
+              <tr><td>Jane Doe<span class="cell-subtext">sub_1T84YME4pygkgelbRyg5IDpQ</span></td><td>01/08/2027</td><td>-</td><td><span class="status status-green">External</span></td><td>Maple Street Media (Stripe)</td><td><span class="status status-green">Ready</span></td><td class="col-actions"><button class="btn-icon" aria-label="Row actions"><span class="material-icons">more_horiz</span></button></td></tr>
+              <tr><td>John Smith<span class="cell-subtext">sub_1Q59p3E4pygkgelbGSDKY1Xw</span></td><td>02/02/2027</td><td>-</td><td><span class="status status-green">External</span></td><td>Maple Street Media (Stripe)</td><td><span class="status status-green">Ready</span></td><td class="col-actions"><button class="btn-icon" aria-label="Row actions"><span class="material-icons">more_horiz</span></button></td></tr>
+              <tr><td>Alex Example<span class="cell-subtext">syn_sub_pujmcg02-xee1-s7z7</span></td><td>03/12/2027</td><td>-</td><td><span class="status status-blue">Internal</span></td><td>Maple Street Media (Stripe)</td><td><span class="status status-green">Ready</span></td><td class="col-actions"><button class="btn-icon" aria-label="Row actions"><span class="material-icons">more_horiz</span></button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </main>
+  </div>
+</div>
+
+<section class="review" aria-label="Notes for review">
+  <h2 id="n-title"></h2>
+  <p id="n-what"></p>
+  <p id="n-logic"></p>
+  <p><span class="tag-q">Draft</span>Copy is draft. Walkthrough org: 1,000 credits refill each month on the renewal day. Numbers are examples. Logic follows SET-1655.</p>
+</section>
+
+<script>
+{
+const REFILL = 1000;
+// Logic per SET-1655 and PM (Slava, Dec 3).
+// Auto-upgrade on: warning when the expected deduction > balance (+ any refill before that 1st), or the balance is below zero.
+//   The renewal day upgrades the plan; the refill does not prevent it. No refill talk in the warning.
+// Auto-upgrade off: info when the balance is below zero now, or will still be below zero after the next refill.
+//   RevRec keeps working, the customer can buy credits. PENDING ticket update: Scenario 6 says no warning.
+const S = [
+  { id:'normal', n:'1', name:'Normal', today:'Mar 20, 2027', bal:1000, use:890, month:'March', charge:'Apr 1', renew:'Apr 15',
+    what:'March usage so far is under the balance. No message.' },
+  { id:'upgrade', n:'2', name:'Deduction over balance', today:'Mar 20, 2027', bal:1000, use:2150, month:'March', charge:'Apr 1', renew:'Apr 15',
+    what:'The Apr 1 deduction is expected to be more than the balance. On: auto-upgrade warning right away (the email goes out once per renewal cycle). Off: info with Buy credits, because the Apr 15 refill won\'t cover it.' },
+  { id:'negative', n:'3', name:'After the 1st, below zero', today:'Apr 3, 2027', bal:-200, use:900, month:'April', charge:'May 1', renew:'Apr 15', refillBefore:true,
+    what:'The Apr 1 deduction left −200. On: auto-upgrade warning, the plan is upgraded on Apr 15. Off: info, the Apr 15 refill brings it to 800, RevRec keeps working.' },
+  { id:'deep', n:'4', name:'After the 1st, far below zero', today:'Apr 3, 2027', bal:-1200, use:900, month:'April', charge:'May 1', renew:'Apr 15', refillBefore:true,
+    what:'The Apr 1 deduction left −1,200. On: auto-upgrade warning. Off: info with Buy credits, the Apr 15 refill leaves −200.' },
+  { id:'refill', n:'5', name:'After the 1st, refill first', today:'Apr 3, 2027', bal:300, use:900, month:'April', charge:'May 1', renew:'Apr 15', refillBefore:true,
+    what:'Balance 300 is under the next deduction, but the Apr 15 refill comes first (300 + 1,000 > 900). No message.' },
+  { id:'unlimited', n:'6', name:'Unlimited', today:'Mar 20, 2027', unlimited:true,
+    what:'Balance shows Unlimited. No expected deduction, no message.' },
+  { id:'new-org', n:'7', name:'New org (Mar 28)', today:'Mar 28, 2027', bal:1000, use:320, month:'March', charge:'Apr 1', renew:'Apr 28', newOrg:true,
+    what:'Set up on Mar 28. Counting starts Mar 1, so all of March is deducted on Apr 1. The explanation says so. Copy is a draft until DIS-613 is decided.' }
+];
+let cur = S[0], auto = true, variant = 3;
+const fmt = n => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-US');
+const day = d => { const n = +d.split(' ')[1], t = n % 100; return n + ((t > 10 && t < 14) ? 'th' : ({1:'st',2:'nd',3:'rd'}[n % 10] || 'th')); };
+
+function model(s){
+  const neg = s.bal < 0;
+  const over = s.use > s.bal + (s.refillBefore ? REFILL : 0);        // ticket check
+  const afterRefill = s.refillBefore ? s.bal + REFILL : s.bal - s.use + REFILL;
+  return { neg, over, afterRefill,
+    upgrade: neg || over,                                              // auto-upgrade on: what triggers the upgrade warning
+    offShow: neg || afterRefill < 0 };                                 // auto-upgrade off: when the info shows
+}
+function tip(t){ return '<span class="tooltip-wrap"><span class="help-icon" tabindex="0" aria-label="'+t.replace(/<[^>]+>/g,'').replace(/"/g,'&quot;')+'">help</span><span class="tooltip" role="tooltip" style="left:auto;right:0">'+t+'</span></span>'; }
+const support = '<a href="#" onclick="return false">contact support</a>';
+const buy = '<a href="#" onclick="return false" title="Opens Manage subscription">Buy credits</a>';
+const manage = '<a href="#" onclick="return false" title="Opens Manage subscription">RevRec plans</a>';
+
+/* ---------- Alerts (both variants) ---------- */
+function alertFor(s){
+  if (s.unlimited) return '';
+  const m = model(s);
+  const works = ' RevRec keeps working as usual.';
+  if (auto) {
+    if (!m.upgrade) return '';
+    return box('warning','warning', (m.neg
+      ? 'Your RevRec balance is '+fmt(s.bal)+' after the Apr 1 deduction for March.'
+      : 'Your '+s.month+' RevRec usage is expected to be more than your balance.')
+      + ' On '+s.renew+' your RevRec plan will be upgraded automatically. '+manage);
+  }
+  if (!m.offShow) return '';
+  if (m.afterRefill >= 0) return box('info','info','Your RevRec balance is '+fmt(s.bal)+' after the Apr 1 deduction for March. The '+s.renew+' refill (+'+fmt(REFILL)+') brings it back above zero.'+works);
+  const cause = m.neg
+    ? 'Your RevRec balance is '+fmt(s.bal)+', and the '+s.renew+' refill (+'+fmt(REFILL)+') won\'t cover it.'
+    : 'Your '+s.month+' RevRec usage is expected to be more than your balance, and the '+s.renew+' refill (+'+fmt(REFILL)+') won\'t cover it.';
+  return box('info','info', cause+' Auto-upgrade is off, so the balance stays below zero.'+works+' '+buy+', or '+support+' if you have questions.');
+}
+function box(kind, icon, html){ return '<div class="alert alert-'+kind+' rr-alert" role="status"><span class="material-icons">'+icon+'</span><span class="txt">'+html+'</span></div>'; }
+
+/* ---------- Variant 1: two numbers ---------- */
+function headerV1(s){
+  if (s.unlimited) return '<span class="rr-stat">RevRec balance: <b>Unlimited</b>'+tip('Your plan includes unlimited RevRec. No credits are deducted.')+'</span>';
+  const m = model(s);
+  let balTip = 'Your RevRec credits right now. 1 credit = 1 subscription with activity in a month. The balance changes on the 1st, when last month\'s credits are deducted, and on the '+day(s.renew)+', when '+fmt(REFILL)+' credits are added.';
+  if (m.neg && auto) balTip = 'Your RevRec credits right now. It went below zero after the Apr 1 deduction for March. On '+s.renew+' your RevRec plan will be upgraded automatically.';
+  else if (s.refillBefore) balTip += ' Next refill: +'+fmt(REFILL)+' on '+s.renew+', before the '+s.charge+' deduction.';
+  const useTip = s.newOrg
+    ? 'Credits for March so far: 1 for each subscription with activity in March. RevRec counts from Mar 1, the month you set it up, so all of March is deducted on Apr 1. Earlier history is billed separately.'
+    : 'Credits for '+s.month+' so far: 1 for each subscription with activity in '+s.month+'. Deducted from your balance on '+s.charge+'. This is an estimate and can change until the end of '+s.month+'.';
+  return '<span class="rr-stat">RevRec balance: <b class="'+(m.neg?'neg':'')+'">'+fmt(s.bal)+'</b>'+tip(balTip)+'</span>'
+    + '<span class="rr-sep" aria-hidden="true"></span>'
+    + '<span class="rr-stat">Expected deduction on '+s.charge+': <b>'+fmt(s.use)+'</b>'+tip(useTip)+'</span>';
+}
+
+/* ---------- Variant 2: one number, explanation on hover ---------- */
+function headerV2(s){
+  if (s.unlimited) return '<span class="rr-stat">RevRec balance: <b>Unlimited</b>'+tip('Your plan includes unlimited RevRec. No credits are deducted.')+'</span>';
+  const m = model(s);
+  return '<span class="rr-stat">RevRec balance: <b class="'+(m.neg?'neg':'')+'">'+fmt(s.bal)+'</b>'
+    + '<span class="rr-hover"><span class="help-icon" tabindex="0" aria-label="RevRec balance details" aria-describedby="rr-pop">help</span>'
+    + '<div class="rr-pop" id="rr-pop" role="tooltip">'+explain(s, m)+'</div></span></span>';
+}
+function explain(s, m){
+  // Date-ordered changes with the balance after each one. Refill first; auto-upgrade only if still below zero.
+  let b = s.bal; const rows = [];
+  const DED = [s.charge, 'Deduction', 'For subscriptions with activity in '+s.month+'. Estimate, can change until '+s.month+' ends.'];
+  const charge = () => { if (b == null) { rows.push([...DED, '−'+fmt(s.use), '—', false]); return; } b -= s.use; rows.push([...DED, '−'+fmt(s.use), fmt(b), b < 0]); };
+  const renew = () => {
+    if (b != null && b < 0 && auto) { rows.push([s.renew, 'Auto-upgrade', 'Your RevRec plan is upgraded automatically. The new balance depends on the plan.', '', '—', false]); b = null; return; }
+    b += REFILL; rows.push([s.renew, 'Monthly refill', '', '+'+fmt(REFILL), fmt(b), b < 0]);
+  };
+  if (s.refillBefore) { renew(); charge(); } else { charge(); renew(); }
+  const li = r => '<li><span class="d">'+r[0]+'</span><span class="w">'+r[1]+(r[2]?'<span class="note">'+r[2]+'</span>':'')+'</span>'
+    + '<span class="v '+(r[3].startsWith('+')?'pos':'')+'">'+r[3]+'</span><span class="a '+(r[5]?'neg':'')+'">'+r[4]+'</span></li>';
+  return '<p class="t">RevRec balance changes</p>'
+    + '<ul class="rr-tl2"><li class="hd"><span></span><span></span><span class="v">Change</span><span class="a">Balance</span></li>'
+    + '<li><span class="d">Today</span><span class="w">Current balance</span><span class="v"></span><span class="a '+(s.bal<0?'neg':'')+'">'+fmt(s.bal)+'</span></li>'
+    + rows.map(li).join('') + '</ul>'
+    + (s.newOrg ? '<p class="foot2">RevRec counts from Mar 1, the month you set it up, so the Apr 1 deduction covers all of March. Earlier history is billed separately.</p>' : '')
+    + '<p class="foot2">1 credit = 1 subscription with activity in a month. Each month\'s credits are deducted on the 1st of the next month.</p>'
+    + '<p class="foot2"><a class="text-link" href="#" onclick="return false" title="Opens /ui/revenueRecognition/billingHistory">RevRec billing history</a></p>';
+}
+
+/* ---------- Variant 3: one number, plain explanation on hover ---------- */
+function headerV3(s){
+  if (s.unlimited) return '<span class="rr-stat">RevRec balance: <b>Unlimited</b>'+tip('Your plan includes unlimited RevRec. No credits are deducted.')+'</span>';
+  const m = model(s);
+  return '<span class="rr-stat">RevRec balance: <b class="'+(m.neg?'neg':'')+'">'+fmt(s.bal)+'</b>'
+    + '<span class="rr-hover"><span class="help-icon" tabindex="0" aria-label="RevRec balance explained" aria-describedby="rr-pop">help</span>'
+    + '<div class="rr-pop rr-pop3" id="rr-pop" role="tooltip">'+explain3(s, m)+'</div></span></span>';
+}
+function explain3(s, m){
+  const MON = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  const nextMonth = d => { const [mo, dd] = d.split(' '); return MON[(MON.indexOf(mo) + 1) % 12] + ' ' + dd; };
+  let b = s.bal, known = true; const items = [];
+  const charge = () => {
+    let t = '<b>'+s.charge+'</b>: '+fmt(s.use)+' credits are deducted for '+s.month+' (estimate, can change until '+s.month+' ends).';
+    if (known) { b -= s.use; if (b < 0 && !s.refillBefore) t += ' Your balance will be <b class="neg">'+fmt(b)+'</b> after it.'; }
+    items.push(t);
+  };
+  const renew = () => {
+    if (known && b < 0 && auto) { items.push('<b>'+s.renew+'</b>: your RevRec plan is upgraded automatically. The new balance depends on the plan.'); known = false; return; }
+    b += REFILL;
+    items.push('<b>'+s.renew+'</b>: '+fmt(REFILL)+' credits are added (monthly refill).');
+  };
+  if (s.refillBefore) { renew(); charge(); } else { charge(); renew(); }
+  const intro = m.neg
+    ? 'Your RevRec balance went below zero after the Apr 1 deduction for March. It changes next on these dates:'
+    : 'These are your RevRec credits right now. The balance changes on these dates:';
+  let outcome = '';
+  if (known) {
+    outcome = 'After that, your balance will be <b class="'+(b<0?'neg':'')+'">'+fmt(b)+'</b> (estimate).';
+    if (b < 0 && s.refillBefore && b + REFILL >= 0) outcome += ' The '+nextMonth(s.renew)+' refill covers it.';
+    outcome = '<p class="out">'+outcome+'</p>';
+  }
+  return '<p class="t">RevRec balance</p><p>'+intro+'</p><ul class="rr-list">'+items.map(i => '<li>'+i+'</li>').join('')+'</ul>'
+    + outcome
+    + (s.newOrg ? '<p class="foot2">RevRec counts from Mar 1, the month you set it up, so the Apr 1 deduction covers all of March. Earlier history is billed separately.</p>' : '')
+    + '<p class="foot2">1 credit = 1 subscription with activity in a month.</p>'
+    + '<p class="foot2"><a class="text-link" href="#" onclick="return false" title="Opens /ui/revenueRecognition/billingHistory">RevRec billing history</a></p>';
+}
+
+/* ---------- Render ---------- */
+const NOTES = {
+  1: 'Variant 1 · two numbers, close to the ticket. Balance and expected deduction side by side, tooltips on both. The refill is explained in the balance tooltip. Alert under the header when something needs attention.',
+  2: 'Variant 2 · one number. Only the balance in the header. Hover the ? for the coming changes in date order, with the balance after each one. Alert under the header only when there is a problem.',
+  3: 'Variant 3 · one number, explained. Only the balance in the header. Hover the ? for a plain explanation: what changes the balance and when, then where it will land. Alert under the header only when there is a problem.'
+};
+function render(){
+  document.getElementById('rr-stats').innerHTML = variant === 1 ? headerV1(cur) : variant === 2 ? headerV2(cur) : headerV3(cur);
+  document.getElementById('rr-alert').innerHTML = alertFor(cur);
+  document.getElementById('vs-today').textContent = 'Today: ' + cur.today;
+  document.getElementById('n-title').textContent = 'Variant ' + variant + ' · ' + cur.n + ' ' + cur.name + (cur.unlimited ? '' : ' · auto-upgrade ' + (auto ? 'on' : 'off'));
+  document.getElementById('n-what').textContent = cur.what;
+  document.getElementById('n-logic').textContent = NOTES[variant];
+  document.querySelectorAll('#vs-opts button').forEach(b => b.classList.toggle('on', b.dataset.id === cur.id));
+  document.querySelectorAll('#var-opts button').forEach(b => b.classList.toggle('on', +b.dataset.v === variant));
+  document.getElementById('au-on').classList.toggle('on', auto);
+  document.getElementById('au-off').classList.toggle('on', !auto);
+  document.getElementById('au-on').disabled = document.getElementById('au-off').disabled = !!cur.unlimited;
+  try{ history.replaceState(null,'','#v'+variant+'-'+cur.id); }catch(_){}
+}
+document.getElementById('vs-opts').innerHTML = S.map(s => '<button data-id="'+s.id+'">'+s.n+' · '+s.name+'</button>').join('');
+document.getElementById('vs-opts').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; cur = S.find(s => s.id === b.dataset.id); render(); });
+document.getElementById('var-opts').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; variant = +b.dataset.v; render(); });
+document.getElementById('au-on').onclick = () => { auto = true; render(); };
+document.getElementById('au-off').onclick = () => { auto = false; render(); };
+const h = location.hash.slice(1).match(/^v([123])-(.+)$/);
+if (h) { variant = +h[1]; cur = S.find(s => s.id === h[2]) || S[0]; }
+render();
+}
+
+</script>
+</body>
+</html>
