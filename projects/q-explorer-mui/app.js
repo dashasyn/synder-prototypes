@@ -1022,41 +1022,61 @@ function NewEvaluation({ go, initialType }) {
   }, [baseLineOptions]);
 
   const scopeKeys = SCOPE_BY_TYPE[type] || SCOPE_BY_TYPE.connection;
+
+  /* Ignat, 2026-12-03: "All filters depend on each other and go one by one
+     (Region → City → bus line)... If I change Regions after Cities, Cities
+     should be cleaned." The prune effects above only dropped values that fell
+     out of their list; now ANY change to a filter empties every filter after
+     it in this type's order. Required single choices can't be empty, so they
+     go back to their default instead (Konzession → konzessioniert; the base
+     line follows its TU through the effect above). Option narrowing is
+     unchanged: an empty filter means all, a chosen one narrows the next. */
+  const RESET = {
+    rpv: () => setRpv([]), modes: () => setModes([]), konz: () => setKonz('konz'),
+    tu: () => setTu([]), regions: () => setRegions([]), cantons: () => setCantons([]),
+    lines: () => setLines([]), stops: () => setStops([]), directions: () => setDirections([]),
+    threshold: () => setThreshold(''), bundles: () => setBundles([]),
+    baseLine: () => setBaseLine(baseLineOptions.length ? baseLineOptions[0].id : ''),
+  };
+  const changeScope = (k, set) => v => {
+    set(v);
+    scopeKeys.slice(scopeKeys.indexOf(k) + 1).forEach(x => RESET[x] && RESET[x]());
+  };
   const cantonLabel = o => html`
     <${Box} component="span" sx=${{ fontWeight: 500, minWidth: 32 }}>${o.id}<//>
     <${Box} component="span" sx=${{ color: 'text.secondary' }}>${o.label}<//>`;
   const FILTERS = {
     rpv:        () => html`<${ScopeSelect} id="f-rpv" label=${t('filter_transport_assoc')}
-                  values=${rpv} options=${rpvOptions} onChange=${setRpv} />`,
+                  values=${rpv} options=${rpvOptions} onChange=${changeScope('rpv', setRpv)} />`,
     modes:      () => html`<${ScopeSelect} id="f-modes" label=${t('filter_transport_mode')}
-                  values=${modes} options=${modeOptions} onChange=${setModes} />`,
+                  values=${modes} options=${modeOptions} onChange=${changeScope('modes', setModes)} />`,
     konz:       () => html`<${SingleScope} id="f-konz" label=${t('fa_mask_konz')} required
-                  value=${konz} options=${konzOptions} onChange=${setKonz} />`,
+                  value=${konz} options=${konzOptions} onChange=${changeScope('konz', setKonz)} />`,
     tu:         () => html`<${ScopeSelect} id="f-tu" label=${t('filter_tu')}
-                  values=${tu} options=${tuOptions} onChange=${setTu} />`,
+                  values=${tu} options=${tuOptions} onChange=${changeScope('tu', setTu)} />`,
     regions:    () => regionsOff
                   ? html`<${TextField} id="f-regions" label=${t('filter_regions')} disabled
                       helperText=${t('regions_only_pag_sbb')} />`
                   : html`<${ScopeSelect} id="f-regions" label=${t('filter_regions')}
-                      values=${regions} options=${regionOptions} onChange=${setRegions} />`,
+                      values=${regions} options=${regionOptions} onChange=${changeScope('regions', setRegions)} />`,
     cantons:    () => html`<${ScopeSelect} id="f-cantons" label=${t('filter_cantons')}
-                  values=${cantons} options=${cantonOptions} onChange=${setCantons}
+                  values=${cantons} options=${cantonOptions} onChange=${changeScope('cantons', setCantons)}
                   renderLabel=${cantonLabel} />`,
     lines:      () => html`<${ScopeSelect} id="f-lines" label=${t('filter_lines')}
-                  values=${lines} options=${lineOptions} onChange=${setLines} />`,
+                  values=${lines} options=${lineOptions} onChange=${changeScope('lines', setLines)} />`,
     stops:      () => html`<${ScopeSelect} id="f-stops" label=${t('filter_stops')}
-                  values=${stops} options=${stopOptions} onChange=${setStops} />`,
+                  values=${stops} options=${stopOptions} onChange=${changeScope('stops', setStops)} />`,
     directions: () => html`<${ScopeSelect} id="f-directions" label=${t('rd_step_directions')}
-                  values=${directions} options=${dirOptions} onChange=${setDirections} />`,
+                  values=${directions} options=${dirOptions} onChange=${changeScope('directions', setDirections)} />`,
     threshold:  () => html`<${SingleScope} id="f-threshold" label=${t('rd_step_threshold')}
-                  value=${threshold} options=${thresholdOptions} onChange=${setThreshold} />`,
+                  value=${threshold} options=${thresholdOptions} onChange=${changeScope('threshold', setThreshold)} />`,
     rpvCat:     () => html`<${NotCaptured} id="f-rpv-category" label=${t('filter_rpv_category')} />`,
     bundles:    () => html`<${ScopeSelect} id="f-bundles" label=${t('filter_line_bundles')}
-                  values=${bundles} options=${bundleOptions} onChange=${setBundles} />`,
+                  values=${bundles} options=${bundleOptions} onChange=${changeScope('bundles', setBundles)} />`,
     laTu:       () => html`<${SingleScope} id="f-la-tu" label=${t('filter_tu')} required
-                  value=${laTu} options=${laTuOptions} onChange=${setLaTu} />`,
+                  value=${laTu} options=${laTuOptions} onChange=${changeScope('laTu', setLaTu)} />`,
     baseLine:   () => html`<${SingleScope} id="f-base-line" label=${t('filter_base_line')} required
-                  value=${baseLine} options=${baseLineOptions} onChange=${setBaseLine} />`,
+                  value=${baseLine} options=${baseLineOptions} onChange=${changeScope('baseLine', setBaseLine)} />`,
     quantiles:  () => html`<${NotCaptured} id="f-quantiles" label=${t('filter_quantiles')} />`,
     trafficTimes: () => html`<${NotCaptured} id="f-traffic-times" label=${t('filter_traffic_times')} />`,
   };
@@ -1162,9 +1182,24 @@ function NewEvaluation({ go, initialType }) {
               ${type === 'line_analysis' && html`<${Box} sx=${{ mb: 2 }} />`}
               ${/* Production's order for this type, which is also the order of
                     the cascade: each filter narrows the ones after it. */''}
-              <${Box} id="scope-filters" data-type=${type} sx=${{ display: 'grid', gap: 2,
+              ${/* Ignat, 2026-12-03: chevrons between the filters show the
+                    dependency. Each one sits in the gap before its filter; the
+                    grid is indented by one gap so a row that continues the
+                    chain has its chevron too, and all columns stay equal. */''}
+              <${Box} id="scope-filters" data-type=${type} sx=${{ display: 'grid',
+                        columnGap: 5, rowGap: 2, pl: 5,
                         gridTemplateColumns: 'repeat(3, minmax(0, 1fr))' }}>
-                ${scopeKeys.map(k => html`<${Fragment} key=${k}>${FILTERS[k]()}<//>`)}
+                ${scopeKeys.map((k, i) => html`
+                  <${Box} key=${k} data-filter=${k} sx=${{ position: 'relative', minWidth: 0,
+                            '& > .MuiAutocomplete-root, & > .MuiTextField-root': { width: '100%' } }}>
+                    ${i > 0 && html`
+                      <${Box} aria-hidden="true" className="scope-chevron"
+                        sx=${{ position: 'absolute', left: -32, top: 12, width: 24, height: 24,
+                               display: 'flex', color: 'text.secondary' }}>
+                        <${Icon} sx=${{ fontSize: 24 }}>chevron_right<//>
+                      <//>`}
+                    ${FILTERS[k]()}
+                  <//>`)}
               <//>
 
               ${/* the vanilla's summary-filters row: what the run will cover */''}
