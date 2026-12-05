@@ -32,7 +32,7 @@ const theme = createTheme({
   palette: { primary: { main: '#2196F3', dark: '#1769AA', light: '#64B5F6' }, background: { default: '#FAFAFA' } },
   shape: { borderRadius: 4 },
   components: {
-    MuiButton:      { defaultProps: { size: 'small', disableElevation: true } },
+    MuiButton:      { defaultProps: { size: 'small', disableElevation: true }, styleOverrides: { root: { fontSize: 14 } } },   // 2026-12-05: 14px minimum
     MuiIconButton:  { defaultProps: { size: 'small' } },
     MuiTextField:   { defaultProps: { size: 'small', variant: 'filled' } },
     MuiFormControl: { defaultProps: { size: 'small', variant: 'filled' } },
@@ -63,6 +63,7 @@ const S = {
 let rerender = () => {};
 let toast = () => {};
 let askConfirm = (msg, onYes) => {};
+let afterSave = () => {};   // page.js: write the saved message back into its row
 
 const t = k => (I18N[k] || {})[S.ui] || k;
 const audioKey = () => [S.msg.de.text, S.msg.en.text, S.source === 'empathetic' ? S.voice : ''].join(' ');
@@ -255,6 +256,7 @@ function save() {
   const done = () => {
     S.saving = false;
     const w = saveWarnings();
+    afterSave();
     toast(w.length ? t('savedWarn') + ' ' + w[0] : t('savedClean') + ' (' + fmtDur(S.audio.dur) + ').');
     rerender();
   };
@@ -407,7 +409,7 @@ function Sheet() {
   const ints = list => list.map(v => ({ value: v, label: v }));
 
   return html`
-    <${Drawer} variant="permanent" anchor="right" id="sheet"
+    <${Drawer} variant="temporary" anchor="right" id="sheet" open=${!!PG.open} onClose=${closeSheet}
       PaperProps=${{ sx: { width: '66vw', minWidth: 660, maxWidth: 1000, top: 0, bottom: 48, height: 'auto',
                            boxShadow: 8, borderLeft: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' } }}>
       <${Box} id="sheetBody" sx=${{ flex: 1, overflowY: 'auto', px: 3.5, pt: 2.75, pb: 3 }}>
@@ -418,7 +420,7 @@ function Sheet() {
             <${ToggleButton} id="uiDe" value="de" sx=${{ px: 1.5, py: .25 }}>DE<//>
             <${ToggleButton} id="uiEn" value="en" sx=${{ px: 1.5, py: .25 }}>EN<//>
           <//>
-          <${IconButton} aria-label=${S.ui === 'de' ? 'Schließen' : 'Close'} onClick=${() => toast(t('closeStub'))}><${Icon}>close<//><//>
+          <${IconButton} aria-label=${S.ui === 'de' ? 'Schließen' : 'Close'} onClick=${closeSheet}><${Icon}>close<//><//>
         <//>
 
         <${Box} id="metaRow" sx=${{ display: 'flex', flexWrap: 'wrap', gap: '6px 28px', fontSize: 13, color: 'text.primary' }}>
@@ -535,7 +537,7 @@ function Sheet() {
             : html`<${StateLine} cls="g" icon="ok">${t('saveOk')}<//>`}
         <//>
         <${Stack} direction="row" spacing=${1} sx=${{ flexShrink: 0 }}>
-          <${Button} id="btnCancel" onClick=${() => toast(t('closeStub'))}>${t('cancel')}<//>
+          <${Button} id="btnCancel" onClick=${closeSheet}>${t('cancel')}<//>
           <${Button} variant="contained" id="btnSave" onClick=${save} disabled=${!!S.saving}>${S.saving ? t('savingAudio') : t('save')}<//>
         <//>
       <//>
@@ -550,12 +552,16 @@ function Presenter() {
   return html`
     <${Box} id="presenter" sx=${{ position: 'fixed', left: 0, right: 0, bottom: 0, height: 48, bgcolor: '#263238',
                                   display: 'flex', alignItems: 'center', gap: 1, px: 1.5, zIndex: 1400 }}>
-      <${Typography} sx=${{ fontSize: 11, letterSpacing: '.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,.5)' }}>Demo<//>
+      <${Typography} sx=${{ fontSize: 14, letterSpacing: '.08em', textTransform: 'uppercase', color: 'rgba(255,255,255,.5)' }}>Demo<//>
+      ${PG.open ? html`
       ${pb('pTyp', false, t('typ') + ': ' + t(S.typ), toggleTyp)}
       ${pb('pFail', S.failMode, (S.ui === 'de' ? 'Fehler: ' : 'Failure: ') + (S.failMode ? (S.ui === 'de' ? 'an' : 'on') : (S.ui === 'de' ? 'aus' : 'off')), toggleFail)}
       ${pb('pReset', false, 'Zurücksetzen', resetAll)}
-      <${Typography} id="pCap" sx=${{ ml: 'auto', fontSize: 12.5, color: 'rgba(255,255,255,.62)', textAlign: 'right', maxWidth: '44%', lineHeight: 1.35 }}>
-        ${S.typ === 'erst' ? t('capErst') : t('capHaupt')}<//>
+      <${Typography} id="pCap" sx=${{ ml: 'auto', fontSize: 14, color: 'rgba(255,255,255,.62)', textAlign: 'right', maxWidth: '44%', lineHeight: 1.35 }}>
+        ${S.typ === 'erst' ? t('capErst') : t('capHaupt')}<//>` : html`
+      ${[['new', 'Neu', 'New'], ['created', 'Erstellt', 'Created'], ['active', 'Aktiv', 'Active'], ['ended', 'Beendet', 'Ended']].map(([k, de, en]) =>
+        pb('pState-' + k, PG.demo === k, (S.ui === 'de' ? de : en), () => loadState(k)))}
+      ${pb('pLang', false, S.ui === 'de' ? 'UI: DE' : 'UI: EN', () => setUi(S.ui === 'de' ? 'en' : 'de'))}`}
     <//>`;
 }
 
@@ -575,9 +581,10 @@ function Root() {
   return html`
     <${ThemeProvider} theme=${theme}>
       <${CssBaseline} />
-      ${/* the plain scrim — the Ereignis screen behind the sheet is deliberately not drawn */ ''}
-      <${Box} id="scrim" sx=${{ position: 'fixed', inset: '0 0 48px 0', bgcolor: '#8f989e' }} />
+      ${/* Ignat, 2026-12-05: the Ereignis page (line + messages) behind the sheet — page.js */ ''}
+      <${EventPage} />
       <${Sheet} />
+      <${PageDialog} />
       <${Presenter} />
       <${Dialog} open=${!!confirm} onClose=${() => setConfirm(null)}>
         <${DialogContent}><${DialogContentText}>${confirm ? confirm.text : ''}<//><//>
@@ -591,5 +598,4 @@ function Root() {
     <//>`;
 }
 
-loadStandard();
-ReactDOM.createRoot(document.getElementById('root')).render(html`<${Root} />`);
+/* first render: page.js, which loads after this file */
