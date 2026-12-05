@@ -133,6 +133,7 @@ function onEdit(lang, val) {
   if (S.emptyErr && val.trim()) S.emptyErr = S.emptyErr.filter(x => x !== lang);
   const m = S.msg[lang];
   if (m.text === val) return;
+  S.dirty = true;   // Ignat, 2026-12-05: a hand edit not yet saved → ask before closing
   m.text = val; m.state = val ? 'edited' : 'none';
   if (lang === 'de') S.enOutdated = !!S.msg.en.text;
   // editing EN clears "translation out of date" but NOT "never reconciled"
@@ -409,7 +410,7 @@ function Sheet() {
   const ints = list => list.map(v => ({ value: v, label: v }));
 
   return html`
-    <${Drawer} variant="temporary" anchor="right" id="sheet" open=${!!PG.open} onClose=${closeSheet}
+    <${Drawer} variant="temporary" anchor="right" id="sheet" open=${!!PG.open} onClose=${requestClose}
       PaperProps=${{ sx: { width: '66vw', minWidth: 660, maxWidth: 1000, top: 0, bottom: 48, height: 'auto',
                            boxShadow: 8, borderLeft: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' } }}>
       <${Box} id="sheetBody" sx=${{ flex: 1, overflowY: 'auto', px: 3.5, pt: 2.75, pb: 3 }}>
@@ -533,7 +534,7 @@ function Sheet() {
             : html`<${StateLine} cls="g" icon="ok">${t('saveOk')}<//>`}
         <//>
         <${Stack} direction="row" spacing=${1} sx=${{ flexShrink: 0 }}>
-          <${Button} id="btnCancel" onClick=${closeSheet}>${t('cancel')}<//>
+          <${Button} id="btnCancel" onClick=${requestClose}>${t('cancel')}<//>
           <${Button} variant="contained" id="btnSave" onClick=${save} disabled=${!!S.saving}
             startIcon=${S.saving ? html`<${M.CircularProgress} id="saveSpin" size=${16} color="inherit" />` : null}>${S.saving ? t('savingAudio') : t('save')}<//>
         <//>
@@ -583,6 +584,7 @@ function Root() {
       <${EventPage} />
       <${Sheet} />
       <${PageDialog} />
+      <${UnsavedDialog} />
       <${Presenter} />
       <${Dialog} open=${!!confirm} onClose=${() => setConfirm(null)}>
         <${DialogContent}><${DialogContentText}>${confirm ? confirm.text : ''}<//><//>

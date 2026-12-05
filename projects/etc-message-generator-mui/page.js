@@ -129,16 +129,35 @@ function openRow(id) {
       ['de', 'en'].forEach(l => { S.msg[l].text = r[l]; S.msg[l].state = 'generated'; S.msg[l].variant = 1; });
     }
   }
-  PG.open = id; rerender();
+  S.dirty = false; PG.open = id; rerender();
 }
-function closeSheet() { stopPlay(); PG.open = null; rerender(); }
+function closeSheet() { stopPlay(); S.dirty = false; PG.open = null; rerender(); }
+/* Ignat, 2026-12-05: ELA text changed by hand and not saved → ask before the sheet closes
+   (ABBRECHEN, click on the backdrop, Esc). Copy is proposed. */
+let askUnsaved = () => {};
+function requestClose() { if (S.dirty && !S.saving) askUnsaved(); else closeSheet(); }
+function UnsavedDialog() {
+  const [open, setOpen] = useState(false);
+  askUnsaved = () => setOpen(true);
+  return html`<${Dialog} open=${open} onClose=${() => setOpen(false)} id="unsavedDialog" PaperProps=${{ sx: { width: 480 } }}>
+    <${DialogTitle} sx=${{ fontSize: 20 }}>${L2('Ungespeicherte Änderungen', 'Unsaved changes')}<//>
+    <${DialogContent}><${DialogContentText} sx=${{ fontSize: 14 }}>
+      ${L2('Sie haben den ELA-Text geändert. Wenn Sie jetzt schließen, gehen die Änderungen verloren.',
+           'You changed the ELA text. If you close now, your changes are lost.')}<//><//>
+    <${DialogActions}>
+      <${Button} id="unsKeep" onClick=${() => setOpen(false)}>${L2('Weiter bearbeiten', 'Keep editing')}<//>
+      <${Button} id="unsDiscard" color="error" onClick=${() => { setOpen(false); closeSheet(); }}>${L2('Verwerfen', 'Discard')}<//>
+      <${Button} id="unsSave" variant="contained" onClick=${() => { setOpen(false); save(); }}>${t('save')}<//>
+    <//>
+  <//>`;
+}
 const SNAP_KEYS = ['typ', 'source', 'zusatz', 'emotion', 'voice', 'daisy', 'daisyCustom', 'variant', 'libId', 'recId', 'srcName',
   'pairOff', 'zusatzTranslated', 'msg', 'enOutdated', 'audio', 'von', 'bis', 'intDaisy', 'intEla'];
 afterSave = () => {
   const r = PG.rows.find(x => x.id === PG.open); if (!r) return;
   r.src = S.source; r.de = S.msg.de.text; r.en = S.msg.en.text; r.daisy = S.daisy.replace(/[{}]/g, '');
   r.snap = JSON.parse(JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, S[k]]))));
-  PG.open = null; PG.flash = r.id; setTimeout(() => { PG.flash = null; rerender(); }, 2400);
+  S.dirty = false; PG.open = null; PG.flash = r.id; setTimeout(() => { PG.flash = null; rerender(); }, 2400);
 };
 
 /* ── page actions ────────────────────────────────────────────────── */

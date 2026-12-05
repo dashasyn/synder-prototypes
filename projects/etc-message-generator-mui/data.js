@@ -104,7 +104,7 @@ const I18N = {
   saveDaisy:  { de: 'DAISY-Text ist länger als 160 Zeichen — die Anzeige schneidet ab.',
                 en: 'DAISY text is longer than 160 characters — the display will cut it off.' },
   emptyErr:   { de: 'Text fehlt — ohne Text kann kein Audio erzeugt werden.', en: 'Text missing — no audio can be generated without text.' },
-  savingAudio:{ de: 'AUDIO WIRD ERZEUGT …',                 en: 'GENERATING AUDIO …' },
+  savingAudio:{ de: 'AUDIO WIRD ERZEUGT',                   en: 'GENERATING AUDIO' },   // Ignat, 2026-12-05: no "…" — the spinner shows progress
   saveAudioFail:{ de: 'Nicht gespeichert — Sprachdienst nicht erreichbar. Bitte erneut speichern.', en: 'Not saved — speech service unavailable. Please save again.' },
   saved:      { de: 'Meldung gespeichert.',                 en: 'Message saved.' },
   regenWarn:  { de: 'Der Text wurde manuell bearbeitet. Neu generieren überschreibt ihn. Fortfahren?',
