@@ -14,7 +14,7 @@
    Message rows, stations and times are SAMPLE data. The event matches the
    sheet's sample texts (U2, Stadtmitte, Notarzteinsatz).
    ════════════════════════════════════════════════════════════════════ */
-const { Chip, Tabs, Tab, Table, TableBody, TableCell, TableHead, TableRow, Paper, Tooltip, DialogTitle } = MaterialUI;
+const { Chip, Tabs, Tab, Table, TableBody, TableCell, TableHead, TableRow, Paper, Tooltip, DialogTitle, Checkbox } = MaterialUI;
 
 const L2 = (de, en) => S.ui === 'de' ? de : en;
 const LINE_COLOR = { U1: '#7DAD4C', U2: '#DA421E', U3: '#16683D', U4: '#F0D722', U5: '#7E5330',
@@ -89,11 +89,12 @@ let rowSeq = 0;
 const makeRows = (typ, where) => ROW_SET.map(([group, kind, line, st, tracks]) => ({
   id: 'r' + (++rowSeq), group, kind, line, st, tracks, typ, where, paused: false,
   src: 'standard', daisy: plainDaisy(typ), de: TEXTS[typ].standard.de, en: TEXTS[typ].standard.en, snap: null,
+  dInt: INTERVALS_DAISY[0], eInt: group === 'fz' ? INTERVALS_ELA[1] : INTERVALS_ELA[0],   // SAMPLE: vehicle rows every 10 min
 }));
 /* Demo starting points (presenter). 'created' = screenshot 3, the default. */
 function seed(kind) {
   rowSeq = 0;
-  const P = { demo: kind, status: 'created', tab: 'erstellt', rows: [], erstDone: true, open: null, flash: null };
+  const P = { demo: kind, status: 'created', tab: 'erstellt', rows: [], erstDone: true, open: null, flash: null, copySrc: null, copySel: [], copied: [], cp: { daisy: true, ela: true, int: false, dInt: '', eInt: '' } };
   if (kind === 'new')     { P.erstDone = false; P.tab = 'aktiv'; }
   if (kind === 'created') { P.rows = makeRows('haupt', 'erstellt'); }
   if (kind === 'active')  { P.status = 'active'; P.tab = 'aktiv'; P.rows = makeRows('haupt', 'aktiv');
@@ -124,11 +125,15 @@ function openRow(id) {
     S.msg = { de: { text: '', state: 'none', variant: null }, en: { text: '', state: 'none', variant: null } };
     S.audio = { state: 'none', forKey: null, dur: 0, listened: false, at: null, pct: 0 };
     loadStandard();
-    if (r.src === 'empathetic') {   // seeded empathetic row
-      S.source = 'empathetic'; S.variant = 0;
-      ['de', 'en'].forEach(l => { S.msg[l].text = r[l]; S.msg[l].state = 'generated'; S.msg[l].variant = 1; });
+    if (r.src !== 'standard' || r.de !== TEXTS[r.typ].standard.de || r.en !== TEXTS[r.typ].standard.en) {
+      // a seeded or copied text: the row is the truth
+      S.source = r.src; S.variant = r.src === 'empathetic' ? 0 : -1;
+      const st = { standard: 'edited', empathetic: 'generated', library: 'library', record: 'rec' }[r.src];
+      ['de', 'en'].forEach(l => { S.msg[l].text = r[l]; S.msg[l].state = st; S.msg[l].variant = r.src === 'empathetic' ? 1 : null; });
     }
+    if (r.daisy !== plainDaisy(r.typ)) { S.daisy = r.daisy; S.daisyCustom = true; }
   }
+  S.intDaisy = r.dInt; S.intEla = r.eInt;
   S.dirty = false; PG.open = id; rerender();
 }
 function closeSheet() { stopPlay(); S.dirty = false; PG.open = null; rerender(); }
@@ -155,7 +160,7 @@ const SNAP_KEYS = ['typ', 'source', 'zusatz', 'emotion', 'voice', 'daisy', 'dais
   'pairOff', 'zusatzTranslated', 'msg', 'enOutdated', 'audio', 'von', 'bis', 'intDaisy', 'intEla'];
 afterSave = () => {
   const r = PG.rows.find(x => x.id === PG.open); if (!r) return;
-  r.src = S.source; r.de = S.msg.de.text; r.en = S.msg.en.text; r.daisy = S.daisy.replace(/[{}]/g, '');
+  r.src = S.source; r.de = S.msg.de.text; r.en = S.msg.en.text; r.daisy = S.daisy.replace(/[{}]/g, ''); r.dInt = S.intDaisy; r.eInt = S.intEla;
   r.snap = JSON.parse(JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, S[k]]))));
   S.dirty = false; PG.open = null; PG.flash = r.id; setTimeout(() => { PG.flash = null; rerender(); }, 2400);
 };
@@ -197,15 +202,54 @@ function pauseRow(id) {
   toast(r.paused ? L2('Meldung pausiert.', 'Message paused.') : L2('Meldung fortgesetzt.', 'Message resumed.')); rerender();
 }
 
+/* ── copy one message's text to others (Ignat, 2026-12-05) ────────────
+   The copy mode approved in etc-planned-event-mui (2026-10-21): the copy icon on a row
+   turns the table into the target list — checkboxes on the other rows of the same tab,
+   the source marked "Quelle", quick picks per type, then "n Meldungen überschreiben".
+   Copies DAISY, ELA DE + EN and the ELA source (e.g. Empathisch); the line prefix
+   follows the target ("U2: …" → "U6: …"). */
+const relabel = (text, line) => (text || '').replace(/^U\d+:/, line + ':');
+function startCopy(id) { const r = PG.rows.find(x => x.id === id);
+  PG.copySrc = id; PG.copySel = []; PG.cp = { daisy: true, ela: true, int: false, dInt: r.dInt, eInt: r.eInt }; rerender(); }
+function cancelCopy() { PG.copySrc = null; PG.copySel = []; rerender(); }
+function toggleSel(id) { PG.copySel = PG.copySel.includes(id) ? PG.copySel.filter(x => x !== id) : [...PG.copySel, id]; rerender(); }
+function applyCopy() {
+  const src = PG.rows.find(r => r.id === PG.copySrc), ids = PG.copySel.slice();
+  const c = PG.cp;
+  if (!src || !ids.length) return;
+  /* Ignat, 2026-12-05: copy only DAISY, only ELA, and/or set the intervals in bulk.
+     The row is the truth afterwards — its snapshot is dropped, the sheet rebuilds from it
+     and SPEICHERN makes the audio for the new text. */
+  PG.rows.forEach(r => { if (!ids.includes(r.id)) return;
+    if (c.daisy) r.daisy = relabel(src.daisy, r.line);
+    if (c.ela) { r.de = relabel(src.de, r.line); r.en = relabel(src.en, r.line); r.src = src.src; }
+    if (c.int) { r.dInt = c.dInt; r.eInt = c.eInt; }
+    r.snap = null; });
+  PG.copied = ids; setTimeout(() => { PG.copied = []; rerender(); }, 2500);
+  const what = [c.daisy && 'DAISY', c.ela && 'ELA', c.int && L2('Intervalle', 'intervals')].filter(Boolean).join(' + ');
+  toast(ids.length === 1 ? L2(`${what} in 1 Meldung übernommen.`, `${what} applied to 1 message.`)
+                         : L2(`${what} in ${ids.length} Meldungen übernommen.`, `${what} applied to ${ids.length} messages.`));
+  cancelCopy();
+}
+addEventListener('keydown', e => { if (e.key === 'Escape' && PG.copySrc && !PG.open) cancelCopy(); });
+
 /* ── the message card ────────────────────────────────────────────── */
-function MsgRow({ r }) {
+function MsgRow({ r, copying, n }) {
   const ro = r.where === 'beendet';
+  const isSrc = copying && r.id === PG.copySrc, sel = copying && PG.copySel.includes(r.id);
   // Ignat, 2026-12-05: no chip — the source is written into the line, as for the other types: "ELA (DEU): Empathisch: Liebe Fahrgäste …"
   const src = r.src === 'standard' ? '' : L2(SRC_DE[r.src], SRC_EN[r.src]) + ': ';
-  const lines = [['DAISY', r.daisy], ['ELA (DEU)', src + r.de], ['ELA (ENG)', src + r.en]];
-  return html`<${TableRow} className=${'msg-row' + (r.paused ? ' paused' : '')} data-id=${r.id} data-src=${r.src} data-where=${r.where}
-    sx=${{ '& td': { verticalAlign: 'middle', fontSize: 14, py: 1.5 }, transition: 'background-color .6s',
-           ...(PG.flash === r.id ? { bgcolor: '#E3F2FD' } : null) }}>
+  // the interval sits in the label so a bulk change is visible in the list (proposed)
+  const lines = [['DAISY · ' + r.dInt, r.daisy], ['ELA (DEU) · ' + r.eInt, src + r.de], ['ELA (ENG) · ' + r.eInt, src + r.en]];
+  return html`<${TableRow} className=${'msg-row' + (r.paused ? ' paused' : '') + (isSrc ? ' copy-src' : '') + (PG.copied.includes(r.id) ? ' copied' : '')}
+    data-id=${r.id} data-src=${r.src} data-where=${r.where} selected=${sel}
+    onClick=${copying && !isSrc ? () => toggleSel(r.id) : undefined}
+    sx=${{ '& td': { verticalAlign: 'middle', fontSize: 14, py: 1.5 }, transition: 'background-color .6s', cursor: copying && !isSrc ? 'pointer' : 'default',
+           ...(isSrc ? { bgcolor: '#FFF8E1' } : PG.copied.includes(r.id) ? { bgcolor: '#E8F5E9' } : PG.flash === r.id ? { bgcolor: '#E3F2FD' } : null) }}>
+    ${copying ? html`<${TableCell} padding="checkbox">
+      ${isSrc ? html`<${Chip} size="small" label=${L2('Quelle', 'Source')} color="warning" sx=${{ fontSize: 14, ml: .5 }} />`
+        : html`<${Checkbox} className="copy-check" checked=${sel} inputProps=${{ 'aria-label': L2('Ziel: ', 'Target: ') + r.kind + ' ' + r.st }}
+            onClick=${e => e.stopPropagation()} onChange=${() => toggleSel(r.id)} />`}<//>` : null}
     <${TableCell} sx=${{ borderLeft: '4px solid', borderLeftColor: r.kind === 'Ortspunkt' ? '#8BC34A' : r.kind === 'Zulauf' ? '#1A3DD9' : '#9E9E9E', whiteSpace: 'nowrap' }}>
       ${L2(r.kind, KIND_EN[r.kind])}
       ${r.paused ? html`<${Box} className="paused-label" sx=${{ color: 'text.secondary' }}>${L2('Pausiert', 'Paused')}<//>` : null}<//>
@@ -216,8 +260,11 @@ function MsgRow({ r }) {
     <${TableCell} sx=${{ opacity: r.paused ? .5 : 1 }}>
       ${lines.map(([k, v]) => html`<${Box} key=${k}><b>${k}</b>: ${v}<//>`)}
     <//>
-    <${TableCell} align="right" sx=${{ whiteSpace: 'nowrap', width: 140 }}>
-      ${ro ? null : html`
+    <${TableCell} align="right" sx=${{ whiteSpace: 'nowrap', width: 180 }}>
+      ${ro || copying ? null : html`
+        <${Tooltip} title=${n < 2 ? L2('Keine andere Meldung zum Kopieren', 'No other message to copy to') : L2('Text kopieren nach …', 'Copy text to …')}>
+          <span><${IconButton} className="act-copy" aria-label=${L2('Kopieren', 'Copy')} disabled=${n < 2} onClick=${() => startCopy(r.id)}>
+            <${Icon} sx=${{ fontSize: 22 }}>content_copy<//><//></span><//>
         <${Tooltip} title=${r.paused ? L2('Fortsetzen', 'Resume') : L2('Pausieren', 'Pause')}>
           <${IconButton} className="act-pause" aria-label=${r.paused ? L2('Fortsetzen', 'Resume') : L2('Pausieren', 'Pause')} onClick=${() => pauseRow(r.id)}>
             <${Icon} sx=${{ fontSize: 22 }}>${r.paused ? 'play_circle_outline' : 'pause_circle_outline'}<//><//><//>
@@ -238,12 +285,16 @@ function MessageCard() {
                   erstellt: L2('Es gibt keine erstellten Meldungen', 'There are no created messages'),
                   beendet: L2('Es gibt keine beendeten Meldungen', 'There are no ended messages') }[PG.tab];
   const head = [L2('Mitteilungen', 'Messages'), L2('Typ', 'Type'), L2('Linie', 'Line'), L2('Stationen', 'Stations'), L2('Gleise', 'Tracks'), 'Text', ''];
+  const src = PG.copySrc ? PG.rows.find(r => r.id === PG.copySrc) : null, copying = !!src;
+  const targets = copying ? rows.filter(r => r.id !== src.id) : [];
+  const kinds = ['Ortspunkt', 'Zulauf', 'Fahrzeug'].map(k => [k, targets.filter(r => r.kind === k)]).filter(x => x[1].length);
+  const cols = copying ? 8 : 7, nSel = PG.copySel.length;
   const group = (g, label) => { const rs = rows.filter(r => r.group === g); return rs.length ? html`
-    <${TableRow} key=${'g' + g} className="grp"><${TableCell} colSpan=${7} sx=${{ bgcolor: '#F5F5F5', fontWeight: 500, color: 'text.secondary', py: .75, fontSize: 14, textTransform: 'uppercase' }}>${label}<//><//>
-    ${rs.map(r => html`<${MsgRow} key=${r.id} r=${r} />`)}` : null; };
+    <${TableRow} key=${'g' + g} className="grp"><${TableCell} colSpan=${cols} sx=${{ bgcolor: '#F5F5F5', fontWeight: 500, color: 'text.secondary', py: .75, fontSize: 14, textTransform: 'uppercase' }}>${label}<//><//>
+    ${rs.map(r => html`<${MsgRow} key=${r.id} r=${r} copying=${copying} n=${rows.length} />`)}` : null; };
   return html`<${Paper} id="msgCard" variant="outlined" sx=${{ mt: 2 }}>
     <${Box} sx=${{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #E0E0E0', pr: 2 }}>
-      <${Tabs} value=${PG.tab} onChange=${(e, v) => { PG.tab = v; rerender(); }} id="msgTabs">
+      <${Tabs} value=${PG.tab} onChange=${(e, v) => { PG.copySrc = null; PG.copySel = []; PG.tab = v; rerender(); }} id="msgTabs">
         <${Tab} value="aktiv" id="tabAktiv" label=${tabLabel('aktiv', 'Aktiv', 'Active')} />
         <${Tab} value="erstellt" id="tabErstellt" label=${tabLabel('erstellt', 'Erstellt', 'Created')} />
         <${Tab} value="beendet" id="tabBeendet" label=${tabLabel('beendet', 'Beendet', 'Ended')} />
@@ -251,16 +302,48 @@ function MessageCard() {
       <${Box} sx=${{ flex: 1 }} />
       <${IconButton} aria-label=${L2('Hilfe', 'Help')} sx=${{ mr: 2 }}><${Icon} sx=${{ fontSize: 22 }}>help_outline<//><//>
       <${Stack} direction="row" spacing=${1.5}>
-        <${Button} variant="outlined" id="btnErst" disabled=${PG.erstDone || ended} onClick=${() => createMsgs('erst')}>${L2('Erstmeldung erstellen', 'Create first announcement')}<//>
-        <${Button} variant="outlined" id="btnHaupt" disabled=${ended} onClick=${() => createMsgs('haupt')}>${L2('Hauptmeldung erstellen', 'Create main announcement')}<//>
-        <${Button} variant="contained" id="btnIssue" disabled=${!cnt.erstellt || ended} onClick=${issueMsgs}>${L2('Meldungen ausgeben', 'Issue messages')}<//>
+        <${Button} variant="outlined" id="btnErst" disabled=${PG.erstDone || ended} onClick=${() => { PG.copySrc = null; createMsgs('erst'); }}>${L2('Erstmeldung erstellen', 'Create first announcement')}<//>
+        <${Button} variant="outlined" id="btnHaupt" disabled=${ended} onClick=${() => { PG.copySrc = null; createMsgs('haupt'); }}>${L2('Hauptmeldung erstellen', 'Create main announcement')}<//>
+        <${Button} variant="contained" id="btnIssue" disabled=${!cnt.erstellt || ended} onClick=${() => { PG.copySrc = null; PG.copySel = []; issueMsgs(); }}>${L2('Meldungen ausgeben', 'Issue messages')}<//>
       <//>
     <//>
+    ${copying ? html`<${Box} id="copyBar" sx=${{ position: 'sticky', top: 52, zIndex: 4, bgcolor: '#E3F2FD', borderBottom: '1px solid #BBDEFB',
+        px: 2, py: 1.25, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+      <${Icon} sx=${{ color: '#1769AA' }}>content_copy<//>
+      <${Typography} sx=${{ fontWeight: 500, fontSize: 14 }} id="copyTitle">${L2('Übernehmen von', 'Apply from')} ${L2(src.kind, KIND_EN[src.kind])} · ${src.line} · ${src.st.replace('\n', ' ')}<//>
+      <${Stack} direction="row" spacing=${1} id="copyQuick">
+        ${kinds.map(([k, rs]) => { const all = rs.every(r => PG.copySel.includes(r.id));
+          return html`<${Chip} key=${k} clickable data-kind=${k} label=${L2('Alle ' + k, 'All ' + KIND_EN[k]) + ` (${rs.length})`} sx=${{ fontSize: 14 }}
+            color=${all ? 'primary' : 'default'} variant=${all ? 'filled' : 'outlined'}
+            onClick=${() => { PG.copySel = all ? PG.copySel.filter(id => !rs.some(r => r.id === id)) : [...new Set([...PG.copySel, ...rs.map(r => r.id)])]; rerender(); }} />`; })}
+      <//>
+      <${Box} sx=${{ flexBasis: '100%', height: 0 }} />
+      <${Stack} direction="row" spacing=${1} alignItems="center" id="copyWhat" useFlexGap flexWrap="wrap">
+        <${Typography} sx=${{ fontSize: 14, color: 'text.secondary', mr: .5 }}>${L2('Übernehmen:', 'Apply:')}<//>
+        ${[['daisy', L2('DAISY-Text', 'DAISY text')], ['ela', L2('ELA-Text (DE + EN)', 'ELA text (DE + EN)')], ['int', L2('Intervalle', 'Intervals')]].map(([k, l]) => html`
+          <${M.FormControlLabel} key=${k} sx=${{ mr: 1.5, '& .MuiFormControlLabel-label': { fontSize: 14 } }} label=${l}
+            control=${html`<${Checkbox} size="small" id=${'cp-' + k} checked=${PG.cp[k]} onChange=${e => { PG.cp[k] = e.target.checked; rerender(); }} />`} />`)}
+        ${PG.cp.int ? html`
+          <${Pick} id="cpDInt" label=${L2('DAISY-Intervall', 'DAISY interval')} width=${150} value=${PG.cp.dInt}
+            onChange=${v => { PG.cp.dInt = v; rerender(); }} options=${INTERVALS_DAISY.map(v => ({ value: v, label: v }))} />
+          <${Pick} id="cpEInt" label=${L2('ELA-Intervall', 'ELA interval')} width=${150} value=${PG.cp.eInt}
+            onChange=${v => { PG.cp.eInt = v; rerender(); }} options=${INTERVALS_ELA.map(v => ({ value: v, label: v }))} />` : null}
+      <//>
+      <${Box} sx=${{ flex: 1 }} />
+      <${Button} id="copyCancel" onClick=${cancelCopy}>${L2('Abbrechen', 'Cancel')}<//>
+      <${Button} variant="contained" id="copyApply" onClick=${() => !nSel ? toast(L2('Bitte mindestens eine Meldung auswählen.', 'Please select at least one message.'))
+          : !(PG.cp.daisy || PG.cp.ela || PG.cp.int) ? toast(L2('Bitte wählen, was übernommen wird.', 'Please choose what to apply.')) : applyCopy()}>
+        ${nSel === 1 ? L2('1 Meldung überschreiben', 'Overwrite 1 message') : L2(`${nSel} Meldungen überschreiben`, `Overwrite ${nSel} messages`)}<//>
+    <//>` : null}
     <${Table} id="msgTable" size="small">
-      <${TableHead}><${TableRow}>${head.map((h, i) => html`<${TableCell} key=${i} sx=${{ fontWeight: 500, fontSize: 14, py: 1.5 }}>${h}<//>`)}<//><//>
+      <${TableHead}><${TableRow}>
+        ${copying ? html`<${TableCell} padding="checkbox"><${Checkbox} id="copyAll" checked=${targets.length > 0 && nSel === targets.length}
+          indeterminate=${nSel > 0 && nSel < targets.length} inputProps=${{ 'aria-label': L2('Alle auswählen', 'Select all') }}
+          onChange=${e => { PG.copySel = e.target.checked ? targets.map(r => r.id) : []; rerender(); }} /><//>` : null}
+        ${head.map((h, i) => html`<${TableCell} key=${i} sx=${{ fontWeight: 500, fontSize: 14, py: 1.5 }}>${h}<//>`)}<//><//>
       <${TableBody}>
         ${rows.length ? html`${group('st', L2('Stationen', 'Stations'))}${group('fz', L2('Fahrzeug', 'Vehicle'))}`
-          : html`<${TableRow}><${TableCell} id="msgEmpty" colSpan=${7} align="center" sx=${{ py: 5, fontSize: 14 }}>${empty}<//><//>`}
+          : html`<${TableRow}><${TableCell} id="msgEmpty" colSpan=${cols} align="center" sx=${{ py: 5, fontSize: 14 }}>${empty}<//><//>`}
       <//>
     <//>
   <//>`;
