@@ -181,7 +181,9 @@ function pauseRow(id) {
 /* ── the message card ────────────────────────────────────────────── */
 function MsgRow({ r }) {
   const ro = r.where === 'beendet';
-  const lines = [['DAISY', r.daisy], ['ELA (DEU)', r.de], ['ELA (ENG)', r.en]];
+  // Ignat, 2026-12-05: no chip — the source is written into the line, as for the other types: "ELA (DEU): Empathisch: Liebe Fahrgäste …"
+  const src = r.src === 'standard' ? '' : L2(SRC_DE[r.src], SRC_EN[r.src]) + ': ';
+  const lines = [['DAISY', r.daisy], ['ELA (DEU)', src + r.de], ['ELA (ENG)', src + r.en]];
   return html`<${TableRow} className=${'msg-row' + (r.paused ? ' paused' : '')} data-id=${r.id} data-src=${r.src} data-where=${r.where}
     sx=${{ '& td': { verticalAlign: 'middle', fontSize: 14, py: 1.5 }, transition: 'background-color .6s',
            ...(PG.flash === r.id ? { bgcolor: '#E3F2FD' } : null) }}>
@@ -194,10 +196,6 @@ function MsgRow({ r }) {
     <${TableCell}>${r.tracks}<//>
     <${TableCell} sx=${{ opacity: r.paused ? .5 : 1 }}>
       ${lines.map(([k, v]) => html`<${Box} key=${k}><b>${k}</b>: ${v}<//>`)}
-      ${/* proposed: which ELA source made this text — only when it is not the system text */ ''}
-      ${r.src !== 'standard' ? html`<${Chip} className="src-chip" size="small" variant="outlined" color="primary"
-          icon=${html`<${Icon} sx=${{ fontSize: 16 }}>${SOURCE_ICON[r.src]}<//>`}
-          label=${'ELA: ' + L2(SRC_DE[r.src], SRC_EN[r.src])} sx=${{ mt: .75, fontSize: 14 }} />` : null}
     <//>
     <${TableCell} align="right" sx=${{ whiteSpace: 'nowrap', width: 140 }}>
       ${ro ? null : html`

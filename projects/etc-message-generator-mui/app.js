@@ -198,7 +198,7 @@ function makeAudio(then, onFail) {
       }
     }
     rerender();
-  }, 120);
+  }, 450);   // Ignat, 2026-12-05: audio generation takes 3–5 s (9 steps × 450 ms ≈ 4 s)
 }
 /* Ignat, 2026-09-30: one button. ANHÖREN makes the audio when there is none
    (or it no longer matches the text), shows the progress, then plays; while
@@ -416,11 +416,7 @@ function Sheet() {
         <${Box} sx=${{ display: 'flex', alignItems: 'flex-start', gap: 2, mb: 1.5 }}>
           <${Typography} id="tTitle" sx=${{ fontSize: 21, fontWeight: 400 }}>${t('title')}<//>
           <${Box} sx=${{ flex: 1 }} />
-          <${ToggleButtonGroup} exclusive size="small" color="primary" value=${S.ui} onChange=${(e, v) => v && setUi(v)}>
-            <${ToggleButton} id="uiDe" value="de" sx=${{ px: 1.5, py: .25 }}>DE<//>
-            <${ToggleButton} id="uiEn" value="en" sx=${{ px: 1.5, py: .25 }}>EN<//>
-          <//>
-          <${IconButton} aria-label=${S.ui === 'de' ? 'Schließen' : 'Close'} onClick=${closeSheet}><${Icon}>close<//><//>
+          ${/* Ignat, 2026-12-05: no ✕ and no DE/EN switch in the sheet — ABBRECHEN closes it, the demo bar switches the language */ ''}
         <//>
 
         <${Box} id="metaRow" sx=${{ display: 'flex', flexWrap: 'wrap', gap: '6px 28px', fontSize: 13, color: 'text.primary' }}>
@@ -538,7 +534,8 @@ function Sheet() {
         <//>
         <${Stack} direction="row" spacing=${1} sx=${{ flexShrink: 0 }}>
           <${Button} id="btnCancel" onClick=${closeSheet}>${t('cancel')}<//>
-          <${Button} variant="contained" id="btnSave" onClick=${save} disabled=${!!S.saving}>${S.saving ? t('savingAudio') : t('save')}<//>
+          <${Button} variant="contained" id="btnSave" onClick=${save} disabled=${!!S.saving}
+            startIcon=${S.saving ? html`<${M.CircularProgress} id="saveSpin" size=${16} color="inherit" />` : null}>${S.saving ? t('savingAudio') : t('save')}<//>
         <//>
       <//>
     <//>`;
@@ -557,6 +554,7 @@ function Presenter() {
       ${pb('pTyp', false, t('typ') + ': ' + t(S.typ), toggleTyp)}
       ${pb('pFail', S.failMode, (S.ui === 'de' ? 'Fehler: ' : 'Failure: ') + (S.failMode ? (S.ui === 'de' ? 'an' : 'on') : (S.ui === 'de' ? 'aus' : 'off')), toggleFail)}
       ${pb('pReset', false, 'Zurücksetzen', resetAll)}
+      ${pb('pLang', false, S.ui === 'de' ? 'UI: DE' : 'UI: EN', () => setUi(S.ui === 'de' ? 'en' : 'de'))}
       <${Typography} id="pCap" sx=${{ ml: 'auto', fontSize: 14, color: 'rgba(255,255,255,.62)', textAlign: 'right', maxWidth: '44%', lineHeight: 1.35 }}>
         ${S.typ === 'erst' ? t('capErst') : t('capHaupt')}<//>` : html`
       ${[['new', 'Neu', 'New'], ['created', 'Erstellt', 'Created'], ['active', 'Aktiv', 'Active'], ['ended', 'Beendet', 'Ended']].map(([k, de, en]) =>
