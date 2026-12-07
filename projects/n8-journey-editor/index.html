@@ -281,8 +281,8 @@ function parseV2(raw, ref) {
   if (!s) return { err: 'Enter a time or a delay' };
   let m;
   if ((m = s.match(/^([+-])(\d{1,4})$/))) { const d = (m[1] === '-' ? -1 : 1) * +m[2]; return { val: ref + d, d, how: 'delay' }; }
-  if ((m = s.match(/^(\d{1,2})$/))) { const d = +m[1]; return { val: ref + d, d, how: 'delay' }; }
-  if ((m = s.match(/^(\d{1,2}):?(\d{2})$/)) && (s.includes(':') || s.length >= 3)) {
+  if ((m = s.match(/^(\d{1,3})$/))) { const d = +m[1]; return { val: ref + d, d, how: 'delay' }; }   // 1–3 digits = delay
+  if ((m = s.match(/^(\d{1,2}):(\d{2})$/)) || (m = s.match(/^(\d{2})(\d{2})$/))) {                  // 4 digits or colon = time
     const h = +m[1], mi = +m[2];
     if (h > 23 || mi > 59) return { err: 'Not a valid time' };
     let v = h * 60 + mi; let d = v - ref;
@@ -370,8 +370,8 @@ function startEdit(i, col, kind) {
   const hint = document.createElement('div'); hint.className = 'hint';
   if (variant === 2) {
     const cur = pending[i + ':' + col]?.val ?? c.val;
-    inp.value = cur != null ? fmt(cur) : '';
-    inp.placeholder = 'Time or delay';
+    inp.value = '';   // start empty: typing never appends to the old time
+    inp.placeholder = cur != null ? fmt(cur) + ' (' + sgn(cur - c.ref).replace('±', '+') + ')' : 'Time or delay';
   } else if (kind === 'pl') {
     inp.type = 'number'; inp.value = '';
   } else {
@@ -403,8 +403,8 @@ function updateHint() {
   const { i, col, inp, hint } = editing; const c = rows[i][col];
   const r = parseV2(inp.value, c.ref);
   inp.classList.toggle('bad', !!r.err && inp.value.trim() !== '');
-  const how = '<div class="how">Type a time (<b>1822</b> or <b>18:22</b>) or a delay (<b>18</b>, <b>+120</b>, <b>-3</b>) · <kbd>Enter</kbd> next station · <kbd>Esc</kbd> cancel</div>';
-  if (inp.value.trim() === '') hint.innerHTML = `<div class="res">Planned ${fmt(c.ref)}</div>` + how;
+  const how = '<div class="how">Delay in minutes: <b>7</b>, <b>120</b>, <b>-3</b> · Time: <b>1822</b> or <b>18:22</b> · <kbd>Enter</kbd> next station · <kbd>Esc</kbd> cancel</div>';
+  if (inp.value.trim() === '') hint.innerHTML = `<div class="res">Planned ${fmt(c.ref)} · type a delay or a time</div>` + how;
   else if (r.err) hint.innerHTML = `<div class="res bad">${r.err}</div>` + how;
   else hint.innerHTML = `<div class="res" id="hint-res">→ ${fmt(r.val)} (${sgn(r.d).replace('±', '+')})${r.how === 'delay' ? ' · delay ' + r.d + ' min' : ''}${col === 'arr' && rows[i].dep.val != null ? ' · departure moves too' : ''}</div>` + how;
 }
