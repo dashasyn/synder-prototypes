@@ -310,14 +310,21 @@ function MessageCard() {
     ${/* Ignat, 2026-12-07: "too many words, two rows" — one row: what to copy as a toggle group,
           intervals only when chosen, the count on the button. Type picks moved into the header checkbox menu. */ ''}
     ${copying ? html`<${Box} id="copyBar" sx=${{ position: 'sticky', top: 52, zIndex: 4, bgcolor: '#E3F2FD', borderBottom: '1px solid #BBDEFB',
-        px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}>
+        px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
       <${Icon} sx=${{ color: '#1769AA' }}>content_copy<//>
-      <${M.ToggleButtonGroup} id="copyWhat" size="small" color="primary" value=${['daisy', 'ela', 'int'].filter(k => PG.cp[k])}
-        onChange=${(e, v) => { ['daisy', 'ela', 'int'].forEach(k => { PG.cp[k] = v.includes(k); }); rerender(); }}
-        sx=${{ bgcolor: '#fff', '& .MuiToggleButton-root': { fontSize: 14, py: .5, px: 1.5 } }}>
-        <${M.ToggleButton} value="daisy" id="cp-daisy">DAISY<//>
-        <${M.ToggleButton} value="ela" id="cp-ela">ELA<//>
-        <${M.ToggleButton} value="int" id="cp-int">${L2('Intervall', 'Interval')}<//>
+      ${/* Ignat, 2026-12-07 (2nd pass): chips for the type picks back; what to copy = checkboxes
+            (a toggle group is a selector, wrong component for independent options) */ ''}
+      <${Stack} direction="row" spacing=${1} id="copyQuick">
+        ${kinds.map(([k, rs]) => { const all = rs.every(r => PG.copySel.includes(r.id));
+          return html`<${Chip} key=${k} clickable data-kind=${k} label=${L2('Alle ' + k, 'All ' + KIND_EN[k]) + ` (${rs.length})`} sx=${{ fontSize: 14 }}
+            color=${all ? 'primary' : 'default'} variant=${all ? 'filled' : 'outlined'}
+            onClick=${() => { PG.copySel = all ? PG.copySel.filter(id => !rs.some(r => r.id === id)) : [...new Set([...PG.copySel, ...rs.map(r => r.id)])]; rerender(); }} />`; })}
+      <//>
+      <${M.Divider} orientation="vertical" flexItem sx=${{ mx: .5 }} />
+      <${Stack} direction="row" alignItems="center" id="copyWhat">
+        ${[['daisy', 'DAISY'], ['ela', 'ELA'], ['int', L2('Intervall', 'Interval')]].map(([k, l]) => html`
+          <${M.FormControlLabel} key=${k} sx=${{ mr: 1, '& .MuiFormControlLabel-label': { fontSize: 14 } }} label=${l}
+            control=${html`<${Checkbox} size="small" id=${'cp-' + k} checked=${PG.cp[k]} onChange=${e => { PG.cp[k] = e.target.checked; rerender(); }} />`} />`)}
       <//>
       ${PG.cp.int ? html`
         <${Pick} id="cpDInt" label="DAISY" width=${110} value=${PG.cp.dInt}
@@ -332,17 +339,10 @@ function MessageCard() {
     <//>` : null}
     <${Table} id="msgTable" size="small">
       <${TableHead}><${TableRow}>
-        ${copying ? html`<${TableCell} padding="checkbox" sx=${{ whiteSpace: 'nowrap', width: 84 }}>
+        ${copying ? html`<${TableCell} padding="checkbox">
           <${Checkbox} id="copyAll" checked=${targets.length > 0 && nSel === targets.length}
             indeterminate=${nSel > 0 && nSel < targets.length} inputProps=${{ 'aria-label': L2('Alle auswählen', 'Select all') }}
             onChange=${e => { PG.copySel = e.target.checked ? targets.map(r => r.id) : []; rerender(); }} />
-          <${IconButton} id="copyPick" aria-label=${L2('Nach Typ auswählen', 'Select by type')} sx=${{ ml: -1 }}
-            onClick=${e => { PG.pickEl = e.currentTarget; rerender(); }}><${Icon}>arrow_drop_down<//><//>
-          <${M.Menu} id="copyPickMenu" anchorEl=${PG.pickEl} open=${!!PG.pickEl} onClose=${() => { PG.pickEl = null; rerender(); }}>
-            ${kinds.map(([k, rs]) => html`<${MenuItem} key=${k} data-kind=${k} onClick=${() => {
-              PG.copySel = [...new Set([...PG.copySel, ...rs.map(r => r.id)])]; PG.pickEl = null; rerender(); }}>
-              ${L2('Alle ' + k, 'All ' + KIND_EN[k])} (${rs.length})<//>`)}
-          <//>
         <//>` : null}
         ${head.map((h, i) => html`<${TableCell} key=${i} sx=${{ fontWeight: 500, fontSize: 14, py: 1.5 }}>${h}<//>`)}<//><//>
       <${TableBody}>
