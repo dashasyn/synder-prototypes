@@ -39,7 +39,7 @@ const EVENT_ST = ['Mi'];   // Station von = Station bis = Mi (Stadtmitte)
 function LineView() {
   return html`<${Box} id="lineView" sx=${{ px: 2, pt: 1.5, pb: 2, flex: 1, minWidth: 0 }}>
     <${Stack} direction="row" spacing=${3} sx=${{ fontSize: 14, mb: 1 }}>
-      <span><b>Station von:</b> Mi</span><span><b>Station bis:</b> Mi</span><span><b>Richtung:</b> Alle</span>
+      <span><b>${L2('Station von', 'Station from')}:</b> Mi</span><span><b>${L2('Station bis', 'Station to')}:</b> Mi</span><span><b>${L2('Richtung', 'Direction')}:</b> ${L2('Alle', 'All')}</span>
     <//>
     <${Stack} direction="row" spacing=${1.5} alignItems="center" justifyContent="center" sx=${{ mb: 2 }}>
       <${LineBadge} line="U2" big /><${Typography} sx=${{ fontSize: 22 }} id="lineTitle">U Ruhleben - S+U Pankow<//>
@@ -349,6 +349,22 @@ function MessageCard() {
   <//>`;
 }
 
+/* ── language switcher (Ignat, 2026-12-07) — the PIMS top-bar pattern from the music
+   prototype: "DE" opens Deutsch / English; the whole page and the sheet follow; kept after reload.
+   Station names, line codes and the message texts themselves stay as they are. ── */
+function LangMenu() {
+  const [anchor, setAnchor] = useState(null);
+  return html`<${React.Fragment}>
+    <${Button} id="langBtn" color="inherit" aria-haspopup="menu" aria-label=${L2('Sprache', 'Language')}
+      onClick=${e => setAnchor(e.currentTarget)} endIcon=${html`<${Icon} sx=${{ fontSize: 18 }}>expand_more<//>`}
+      sx=${{ minWidth: 0, fontWeight: 400, color: 'text.primary', ml: 1 }}>${S.ui.toUpperCase()}<//>
+    <${M.Menu} id="langMenu" anchorEl=${anchor} open=${!!anchor} onClose=${() => setAnchor(null)}>
+      ${[['de', 'Deutsch'], ['en', 'English']].map(([k, l]) => html`<${MenuItem} key=${k} data-lang=${k} selected=${S.ui === k}
+        onClick=${() => { setAnchor(null); setUi(k); }}>${l}<//>`)}
+    <//>
+  <//>`;
+}
+
 /* ── the event page ──────────────────────────────────────────────── */
 const STATUS = { created: ['Erstellt', 'Created', '#E9D7F5', '#7B3FA0'], active: ['Aktiv', 'Active', '#CDE6CB', '#2E6930'], ended: ['Beendet', 'Ended', '#E0E0E0', '#424242'] };
 function Field({ label, value, w, disabled, icon, select }) {
@@ -368,6 +384,7 @@ function EventPage() {
       <${Box} sx=${{ flex: 1 }} />
       <${Button} variant="outlined" color="error" id="btnEnd" disabled=${ended} onClick=${endEvent}>${L2('Beenden', 'End')}<//>
       <${Button} variant="contained" onClick=${() => toast(L2('Ereignis gespeichert.', 'Event saved.'))}>${L2('Ereignis speichern', 'Save event')}<//>
+      <${LangMenu} />
     <//>
     <${Box} sx=${{ p: 2, maxWidth: 1600, mx: 'auto' }}>
       <${Paper} variant="outlined">

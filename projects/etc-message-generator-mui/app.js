@@ -288,7 +288,8 @@ function stateLine(l) {
 }
 
 /* ── presenter ── */
-function setUi(l) { S.ui = l; rerender(); }   // as the vanilla: a picked name stays in the language it was picked in
+function setUi(l) { S.ui = l; try { localStorage.setItem('pims-lang', l); } catch (e) {} rerender(); }
+try { if (localStorage.getItem('pims-lang') === 'en') S.ui = 'en'; } catch (e) {}   // as the vanilla: a picked name stays in the language it was picked in
 function toggleTyp() {
   S.typ = S.typ === 'erst' ? 'haupt' : 'erst'; S.variant = -1;
   // an untouched system text follows the event; anything a human made does not
@@ -555,12 +556,10 @@ function Presenter() {
       ${pb('pTyp', false, t('typ') + ': ' + t(S.typ), toggleTyp)}
       ${pb('pFail', S.failMode, (S.ui === 'de' ? 'Fehler: ' : 'Failure: ') + (S.failMode ? (S.ui === 'de' ? 'an' : 'on') : (S.ui === 'de' ? 'aus' : 'off')), toggleFail)}
       ${pb('pReset', false, 'Zurücksetzen', resetAll)}
-      ${pb('pLang', false, S.ui === 'de' ? 'UI: DE' : 'UI: EN', () => setUi(S.ui === 'de' ? 'en' : 'de'))}
       <${Typography} id="pCap" sx=${{ ml: 'auto', fontSize: 14, color: 'rgba(255,255,255,.62)', textAlign: 'right', maxWidth: '44%', lineHeight: 1.35 }}>
         ${S.typ === 'erst' ? t('capErst') : t('capHaupt')}<//>` : html`
       ${[['new', 'Neu', 'New'], ['created', 'Erstellt', 'Created'], ['active', 'Aktiv', 'Active'], ['ended', 'Beendet', 'Ended']].map(([k, de, en]) =>
-        pb('pState-' + k, PG.demo === k, (S.ui === 'de' ? de : en), () => loadState(k)))}
-      ${pb('pLang', false, S.ui === 'de' ? 'UI: DE' : 'UI: EN', () => setUi(S.ui === 'de' ? 'en' : 'de'))}`}
+        pb('pState-' + k, PG.demo === k, (S.ui === 'de' ? de : en), () => loadState(k)))}`}
     <//>`;
 }
 
