@@ -276,11 +276,12 @@ const tipText = () => variant === 2 ? {
 };
 
 /* ---------- parsing (variant 2: one field, two formats) ---------- */
-function parseV2(raw, ref) {
+function parseV2(raw, ref, cur) {
+  if (cur == null) cur = ref;
   const s = raw.trim().replace(/\s+/g, '').replace('−', '-');
   if (!s) return { err: 'Enter a time or a delay' };
   let m;
-  if ((m = s.match(/^([+-])(\d{1,4})$/))) { const d = (m[1] === '-' ? -1 : 1) * +m[2]; return { val: ref + d, d, how: 'delay' }; }
+  if ((m = s.match(/^([+-])(\d{1,4})$/))) { const n = (m[1] === '-' ? -1 : 1) * +m[2]; return { val: cur + n, d: cur + n - ref, n, how: 'shift' }; }   // sign = shift from the current time
   if ((m = s.match(/^(\d{1,3})$/))) { const d = +m[1]; return { val: ref + d, d, how: 'delay' }; }   // 1–3 digits = delay
   if ((m = s.match(/^(\d{1,2}):(\d{2})$/)) || (m = s.match(/^(\d{2})(\d{2})$/))) {                  // 4 digits or colon = time
     const h = +m[1], mi = +m[2];
@@ -401,12 +402,12 @@ function startEdit(i, col, kind) {
 function updateHint() {
   if (!editing || variant !== 2) return;
   const { i, col, inp, hint } = editing; const c = rows[i][col];
-  const r = parseV2(inp.value, c.ref);
+  const r = parseV2(inp.value, c.ref, pending[i + ':' + col]?.val ?? c.val);
   inp.classList.toggle('bad', !!r.err && inp.value.trim() !== '');
-  const how = '<div class="how">Delay in minutes: <b>7</b>, <b>120</b>, <b>-3</b> · Time: <b>1822</b> or <b>18:22</b> · <kbd>Enter</kbd> next station · <kbd>Esc</kbd> cancel</div>';
+  const how = '<div class="how">Total delay: <b>7</b>, <b>120</b> · Add or remove: <b>+10</b>, <b>-3</b> · Time: <b>1822</b> or <b>18:22</b> · <kbd>Enter</kbd> next station · <kbd>Esc</kbd> cancel</div>';
   if (inp.value.trim() === '') hint.innerHTML = `<div class="res">Planned ${fmt(c.ref)} · type a delay or a time</div>` + how;
   else if (r.err) hint.innerHTML = `<div class="res bad">${r.err}</div>` + how;
-  else hint.innerHTML = `<div class="res" id="hint-res">→ ${fmt(r.val)} (${sgn(r.d).replace('±', '+')})${r.how === 'delay' ? ' · delay ' + r.d + ' min' : ''}${col === 'arr' && rows[i].dep.val != null ? ' · departure moves too' : ''}</div>` + how;
+  else hint.innerHTML = `<div class="res" id="hint-res">→ ${fmt(r.val)} (${sgn(r.d).replace('±', '+')})${r.how === 'delay' ? ' · delay ' + r.d + ' min' : r.how === 'shift' ? ' · ' + Math.abs(r.n) + ' min ' + (r.n < 0 ? 'earlier' : 'later') : ''}${col === 'arr' && rows[i].dep.val != null ? ' · departure moves too' : ''}</div>` + how;
 }
 function finishEdit(commit, fromBlur) {
   if (!editing) return false;
@@ -414,7 +415,7 @@ function finishEdit(commit, fromBlur) {
   let ok = true;
   if (commit && raw !== '') {
     if (variant === 2) {
-      const r = parseV2(raw, c.ref);
+      const r = parseV2(raw, c.ref, pending[i + ':' + col]?.val ?? c.val);
       if (r.err) { if (!fromBlur) { updateHint(); return false; } ok = false; }
       else setPending(i, col, r.val);
     } else if (kind === 'pl') {
@@ -463,28 +464,33 @@ function save() {
   if (editing) finishEdit(true);
   const keys = Object.keys(pending);
   if (!keys.length) { toast('No changes to save.'); return; }
-  let lastIdx = -1, lastDelay = 0;
+  const rowShift = {};   // row -> minutes this edit moved it (departure wins over arrival)
   keys.forEach(k => {
     const [i, col] = k.split(':'); const c = rows[+i][col]; const p = pending[k];
+    const before = c.val ?? c.ref;
     if (p.revert) { c.val = c.sys.val; c.src = c.sys.src; c.manual = false; c.sys = null; }
     else {
       if (!c.manual) { c.sys = { val: c.val, src: c.src }; c.wasActual = c.src === 'aramis'; }
       c.val = p.val; c.manual = variant === 2;
       if (!c.src) c.src = 'est';
     }
-    const idx = +i, d = c.val - c.ref;
-    if (idx > lastIdx || (idx === lastIdx && col === 'dep')) { lastIdx = idx; lastDelay = d; }
+    const moved = c.val - before;
+    if (col === 'dep' || rowShift[+i] == null) rowShift[+i] = moved;
   });
-  // apply the new delay to all later stations (estimates only; actuals and manual times stay)
-  let n = 0;
-  for (let j = lastIdx + 1; j < rows.length; j++) ['arr', 'dep'].forEach(col => {
-    const c = rows[j][col]; if (c.pl == null || c.src === 'aramis' || c.manual) return;
-    c.val = c.ref + lastDelay; c.src = 'est'; n++;
+  // add the same minutes to every later station (estimates only; actuals and manual times stay)
+  let n = 0, total = 0; const edited = new Set(keys);
+  rows.forEach((r, j) => {
+    const add = Object.entries(rowShift).filter(([i]) => +i < j).reduce((a, [, m]) => a + m, 0);
+    if (!add) return;
+    ['arr', 'dep'].forEach(col => {
+      const c = r[col]; if (c.pl == null || c.val == null || c.src === 'aramis' || c.manual || edited.has(j + ':' + col)) return;
+      c.val += add; c.src = 'est'; n++; total = add;
+    });
   });
   pending = {};
   render();
   const st = [...new Set(keys.map(k => k.split(':')[0]))].length;
-  toast(`Changes saved for ${st} station${st > 1 ? 's' : ''}.` + (n ? ` Delay ${sgn(lastDelay).replace('±', '+')} min applied to later stations.` : ''));
+  toast(`Changes saved for ${st} station${st > 1 ? 's' : ''}.` + (n ? ` ${total > 0 ? '+' : '−'}${Math.abs(total)} min added to later stations.` : ''));
 }
 function discard() {
   if (editing) finishEdit(false);
