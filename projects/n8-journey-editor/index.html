@@ -88,8 +88,7 @@
   td.t .val.est { font-style:italic; }
   .v1 td.t .val.est span.tm { text-decoration:underline dotted; text-underline-offset:3px; }
   td.t .star { color:#1565c0; font-weight:700; font-style:normal; cursor:help; }
-  td.t .src { position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:none; padding:2px; cursor:pointer; color:#5f5f5f; border-radius:50%; display:flex; }
-  td.t .src:hover { background:rgba(0,0,0,.06); }
+  td.t .src { position:absolute; right:6px; top:50%; transform:translateY(-50%); padding:2px; cursor:default; color:#5f5f5f; display:flex; }
   td.t .src .material-icons { font-size:22px; }
   td.t .src svg { width:22px; height:22px; }
   td.t.d-early { background:#dcebfb !important; }
@@ -114,12 +113,13 @@
   .hint kbd { font-family:inherit; border:1px solid #ccc; border-bottom-width:2px; border-radius:3px; padding:0 4px; font-size:14px; background:#fafafa; }
 
   /* popover */
-  .pop { position:absolute; z-index:40; background:#fff; border-radius:4px; box-shadow:0 5px 18px rgba(0,0,0,.22); min-width:640px; }
+  .pop { pointer-events:none; position:absolute; z-index:40; background:#fff; border-radius:4px; box-shadow:0 5px 18px rgba(0,0,0,.22); min-width:640px; }
   .pop table { border-collapse:collapse; width:100%; }
   .pop th, .pop td { text-align:left; padding:10px 14px; border-bottom:1px solid #eee; white-space:nowrap; }
   .pop th { font-weight:500; background:#f7f7f7; }
   .pop td .srcname { display:flex; align-items:center; gap:8px; }
   .pop td .material-icons { font-size:20px; color:#5f5f5f; }
+  .pop td svg { width:20px; height:20px; color:#5f5f5f; flex-shrink:0; }
   .pop tr.cur td { background:#f1f6fd; }
   .pop .foot { display:flex; align-items:center; gap:12px; padding:10px 14px; }
   .pop .foot .who { color:rgba(0,0,0,.6); }
@@ -300,7 +300,7 @@ function cellView(i, col) {
     const tipAttr = variant === 1 && isEst ? ' data-tip="Estimated time. Actual time is shown after arrival or departure."' : '';
     inner = `<span class="val ${isEst ? 'est' : ''}"><span class="tm"${tipAttr}>${fmt(val)} (${sgn(d).replace('±', '+')})${v1star}</span>${star}${p && p.linked && variant === 2 ? '<span class="linked" data-tip="Moved with the arrival">↳</span>' : ''}</span>`;
     const srcKind = p ? (c.src || 'est') : c.src;
-    if (srcKind) inner += `<button class="src" data-src="${i}:${col}" aria-label="Time sources" data-tip="${variant === 2 ? 'Time sources' : ''}">${srcKind === 'aramis' ? ICON.aramis : ICON.est}</button>`;
+    if (srcKind) inner += `<span class="src" data-src="${i}:${col}" aria-label="Time sources">${srcKind === 'aramis' ? ICON.aramis : ICON.est}</span>`;
   } else inner = '<span class="val">-</span>';
   return `<td class="${cls}" data-cell="${i}:${col}" data-kind="est">${inner}</td>`;
 }
@@ -334,9 +334,6 @@ const isPassed = r => { const a = r.dep.val ?? r.dep.pl ?? r.arr.val ?? r.arr.pl
 
 /* ---------- editing ---------- */
 document.addEventListener('click', e => {
-  const srcBtn = e.target.closest('.src');
-  if (srcBtn) { e.stopPropagation(); openPop(srcBtn); return; }
-  if (e.target.closest('.pop')) return;
   closePop();
   const td = e.target.closest('td[data-cell]');
   if (!td || !td.classList.contains('editable')) return;
@@ -495,22 +492,15 @@ function openPop(btn) {
     ${line('est', 'Estimation', estVal, !c.manual && c.src === 'est')}
     ${line('gps', 'Mobile GPS', null, false)}
     ${line('occ', 'OCC', c.manual ? c.val : null, c.manual)}</tbody></table>`;
-  if (variant === 2 && c.manual) {
-    html += `<div class="foot"><span class="who">Set manually by Jane Doe · shown to passengers</span>
-      <button class="btn btn-outlined" id="use-system" onclick="useSystem(${i},'${col}')">Use system time</button></div>`;
-  }
   pop = document.createElement('div'); pop.className = 'pop'; pop.innerHTML = html; pop.id = 'src-pop';
   document.body.appendChild(pop);
   const r = btn.getBoundingClientRect();
   let left = r.right + window.scrollX - 640; if (left < 8) left = 8;
   pop.style.left = left + 'px'; pop.style.top = (r.bottom + window.scrollY + 6) + 'px';
 }
+document.addEventListener('mouseover', e => { const t = e.target.closest('.src'); if (t && (!pop || pop.dataset.for !== t.dataset.src)) { openPop(t); pop.dataset.for = t.dataset.src; } });
+document.addEventListener('mouseout', e => { const t = e.target.closest('.src'); if (t && !t.contains(e.relatedTarget)) closePop(); });
 function closePop() { if (pop) { pop.remove(); pop = null; } }
-function useSystem(i, col) {
-  const c = rows[i][col]; closePop();
-  pending[i + ':' + col] = { val: c.sys ? c.sys.val : c.val, linked: false, revert: true };
-  render(); toast('System time restored. Save to apply.');
-}
 document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
 
 /* ---------- demo: ARAMIS reports the next upcoming station ---------- */
