@@ -62,7 +62,7 @@ const S = {
 };
 let rerender = () => {};
 let toast = () => {};
-let askConfirm = (msg, onYes) => {};
+let askConfirm = (msg, onYes, yes) => {};
 let afterSave = () => {};   // page.js: write the saved message back into its row
 
 const t = k => (I18N[k] || {})[S.ui] || k;
@@ -140,6 +140,51 @@ function onEdit(lang, val) {
   if (lang === 'en' && S.enOutdated) { S.enOutdated = false; S.pairOff = true; }
   rerender();
 }
+/* ── Ignat, 2026-12-07: Standard gets DE → EN translation (FGI operators avoid typing English)
+   and a way back to the template text. The prototype cannot translate: it knows the sample
+   sentences below; any other sentence lands as "[EN: …]", the same placeholder as Zusätzliche Angaben. */
+Object.assign(I18N, {
+  stTrans:    { de: 'Aus DE übersetzt', en: 'Translated from DE' },
+  trBtn:      { de: 'DE → EN übersetzen', en: 'Translate DE → EN' },
+  trBusy:     { de: 'Wird übersetzt …', en: 'Translating …' },
+  rsBtn:      { de: 'Standardtext wiederherstellen', en: 'Restore standard text' },
+  rsWarn:     { de: 'Ihre Änderungen am ELA-Text (DE und EN) werden durch den Standardtext ersetzt.',
+                en: 'Your changes to the ELA text (DE and EN) are replaced by the standard text.' },
+  rsYes:      { de: 'Wiederherstellen', en: 'Restore' },
+});
+const TR_EXTRA = [
+  ['Bitte achten Sie auf weitere Durchsagen.', 'Please listen for further announcements.'],
+  ['Wir bitten um Entschuldigung.', 'We apologise for the inconvenience.'],
+  ['Bitte nutzen Sie den Ersatzverkehr.', 'Please use the replacement service.'],
+  ['Die Züge fahren in unregelmäßigen Abständen.', 'Trains are running at irregular intervals.'],
+];
+const splitS = x => x.trim().split(/(?<=[.!?])\s+/).filter(Boolean);
+const TR = (() => { const m = new Map(TR_EXTRA);
+  const pairs = [];
+  ['erst', 'haupt'].forEach(k => { pairs.push(TEXTS[k].standard); TEXTS[k].empathetic.forEach(p => pairs.push(p)); });
+  LIBRARY.filter(x => x.id).forEach(x => pairs.push({ de: x.tde, en: x.ten })); KNOWN.forEach(p => pairs.push(p));
+  pairs.forEach(p => { m.set(p.de.trim(), p.en.trim()); const a = splitS(p.de), b = splitS(p.en);
+    if (a.length === b.length) a.forEach((s, i) => { if (!m.has(s)) m.set(s, b[i]); }); });
+  return m; })();
+const translateText = de => TR.get(de.trim()) || splitS(de).map(s => TR.get(s) || '[EN: ' + s + ']').join(' ');
+function translateDe() {
+  if (S.translating) return;
+  if (!S.msg.de.text.trim()) { S.emptyErr = ['de']; rerender(); return; }
+  S.translating = true; S.msg.en.state = 'loading'; rerender();
+  setTimeout(() => {   // existing EN text is overwritten (acceptance criteria)
+    S.translating = false; S.msg.en.text = translateText(S.msg.de.text); S.msg.en.state = 'translated';
+    S.enOutdated = false; S.pairOff = false; S.dirty = true;
+    if (S.emptyErr) S.emptyErr = S.emptyErr.filter(x => x !== 'en');
+    rerender();
+  }, 900);
+}
+const changedFromStandard = () => S.source === 'standard'
+  && ['de', 'en'].some(l => S.msg[l].text !== TEXTS[S.typ].standard[l]);
+function restoreStandard() {
+  askConfirm(t('rsWarn'), () => { loadStandard(); S.emptyErr = null; S.dirty = true; rerender(); }, t('rsYes'));
+}
+window.translateText = translateText;
+
 function onDaisy(val) { S.daisy = val; S.daisyCustom = val !== defaultDaisy(); rerender(); }
 function onZusatz(val) { S.zusatz = val; rerender(); }
 // Ignat, 2026-10-14: Empathisch picks the voice; a new voice makes existing audio out of date
@@ -275,6 +320,7 @@ function stateLine(l) {
   else if (m.state === 'generated') { cls = 'g'; icon = 'ok'; txt = t('stGen'); if (m.variant) extra = ' · ' + t('stVariant') + ' ' + m.variant + '/3'; }
   else if (m.state === 'standard')  { cls = 'g'; icon = 'ok'; txt = t('stStd'); }
   else if (m.state === 'edited')    { cls = 'b'; icon = 'pen'; txt = t('stEdited'); }
+  else if (m.state === 'translated') { cls = 'b'; icon = 'ok'; txt = t('stTrans'); }
   else if (m.state === 'library')   { cls = 'g'; icon = 'ok'; txt = t('stLib'); if (S.srcName) extra = ' · ' + S.srcName; }
   else if (m.state === 'rec')       { cls = ''; txt = t('stRec'); if (S.srcName) extra = ' · ' + S.srcName; }
   else if (m.state === 'eventChanged') { cls = 'a'; icon = 'warn'; txt = t('stEventOld'); }
@@ -505,6 +551,17 @@ function Sheet() {
         <${Stack} id="msgRow" direction="row" spacing=${2} alignItems="stretch" sx=${{ mt: 2.5 }}>
           <${Stack} direction="row" spacing=${2} alignItems="stretch" sx=${{ flex: 1, minWidth: 0 }}>
             <${MessageBox} l="de" />
+            ${S.source === 'standard' ? html`<${Stack} id="midCol" spacing=${.5} alignItems="center" sx=${{ pt: 2.5, flexShrink: 0 }}>
+              <${M.Tooltip} title=${t('trBtn')} placement="top" disableInteractive>
+                <${IconButton} id="btnTranslate" aria-label=${t('trBtn')} onClick=${translateDe}
+                  color=${S.enOutdated ? 'primary' : 'default'}
+                  sx=${S.enOutdated ? { bgcolor: 'rgba(33,150,243,.12)' } : null}>
+                  ${S.translating ? html`<${M.CircularProgress} id="trSpin" size=${18} />` : html`<${Icon} sx=${{ fontSize: 22 }}>translate<//>`}<//>
+              <//>
+              ${changedFromStandard() ? html`<${M.Tooltip} title=${t('rsBtn')} placement="bottom" disableInteractive>
+                <${IconButton} id="btnRestore" aria-label=${t('rsBtn')} onClick=${restoreStandard}><${Icon} sx=${{ fontSize: 22 }}>restart_alt<//><//>
+              <//>` : null}
+            <//>` : null}
             <${MessageBox} l="en" />
           <//>
           <${Box}>
@@ -569,7 +626,7 @@ function Root() {
   const [confirm, setConfirm] = useState(null);
   rerender = force;
   toast = setMsg;
-  askConfirm = (text, onYes) => setConfirm({ text, onYes });
+  askConfirm = (text, onYes, yes) => setConfirm({ text, onYes, yes });
 
   // what the vanilla's render() did to S before drawing
   document.documentElement.lang = S.ui;
@@ -589,7 +646,7 @@ function Root() {
         <${DialogContent}><${DialogContentText}>${confirm ? confirm.text : ''}<//><//>
         <${DialogActions}>
           <${Button} onClick=${() => setConfirm(null)}>${t('cancel')}<//>
-          <${Button} variant="contained" id="regenYes" onClick=${() => { const f = confirm.onYes; setConfirm(null); f(); }}>${t('genEla')}<//>
+          <${Button} variant="contained" id="regenYes" onClick=${() => { const f = confirm.onYes; setConfirm(null); f(); }}>${confirm && confirm.yes ? confirm.yes : t('genEla')}<//>
         <//>
       <//>
       <${Snackbar} open=${!!msg} autoHideDuration=${3600} onClose=${() => setMsg('')} message=${msg}

@@ -307,39 +307,43 @@ function MessageCard() {
         <${Button} variant="contained" id="btnIssue" disabled=${!cnt.erstellt || ended} onClick=${() => { PG.copySrc = null; PG.copySel = []; issueMsgs(); }}>${L2('Meldungen ausgeben', 'Issue messages')}<//>
       <//>
     <//>
+    ${/* Ignat, 2026-12-07: "too many words, two rows" — one row: what to copy as a toggle group,
+          intervals only when chosen, the count on the button. Type picks moved into the header checkbox menu. */ ''}
     ${copying ? html`<${Box} id="copyBar" sx=${{ position: 'sticky', top: 52, zIndex: 4, bgcolor: '#E3F2FD', borderBottom: '1px solid #BBDEFB',
-        px: 2, py: 1.25, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
+        px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1.5 }}>
       <${Icon} sx=${{ color: '#1769AA' }}>content_copy<//>
-      <${Typography} sx=${{ fontWeight: 500, fontSize: 14 }} id="copyTitle">${L2('Übernehmen von', 'Apply from')} ${L2(src.kind, KIND_EN[src.kind])} · ${src.line} · ${src.st.replace('\n', ' ')}<//>
-      <${Stack} direction="row" spacing=${1} id="copyQuick">
-        ${kinds.map(([k, rs]) => { const all = rs.every(r => PG.copySel.includes(r.id));
-          return html`<${Chip} key=${k} clickable data-kind=${k} label=${L2('Alle ' + k, 'All ' + KIND_EN[k]) + ` (${rs.length})`} sx=${{ fontSize: 14 }}
-            color=${all ? 'primary' : 'default'} variant=${all ? 'filled' : 'outlined'}
-            onClick=${() => { PG.copySel = all ? PG.copySel.filter(id => !rs.some(r => r.id === id)) : [...new Set([...PG.copySel, ...rs.map(r => r.id)])]; rerender(); }} />`; })}
+      <${M.ToggleButtonGroup} id="copyWhat" size="small" color="primary" value=${['daisy', 'ela', 'int'].filter(k => PG.cp[k])}
+        onChange=${(e, v) => { ['daisy', 'ela', 'int'].forEach(k => { PG.cp[k] = v.includes(k); }); rerender(); }}
+        sx=${{ bgcolor: '#fff', '& .MuiToggleButton-root': { fontSize: 14, py: .5, px: 1.5 } }}>
+        <${M.ToggleButton} value="daisy" id="cp-daisy">DAISY<//>
+        <${M.ToggleButton} value="ela" id="cp-ela">ELA<//>
+        <${M.ToggleButton} value="int" id="cp-int">${L2('Intervall', 'Interval')}<//>
       <//>
-      <${Box} sx=${{ flexBasis: '100%', height: 0 }} />
-      <${Stack} direction="row" spacing=${1} alignItems="center" id="copyWhat" useFlexGap flexWrap="wrap">
-        <${Typography} sx=${{ fontSize: 14, color: 'text.secondary', mr: .5 }}>${L2('Übernehmen:', 'Apply:')}<//>
-        ${[['daisy', L2('DAISY-Text', 'DAISY text')], ['ela', L2('ELA-Text (DE + EN)', 'ELA text (DE + EN)')], ['int', L2('Intervalle', 'Intervals')]].map(([k, l]) => html`
-          <${M.FormControlLabel} key=${k} sx=${{ mr: 1.5, '& .MuiFormControlLabel-label': { fontSize: 14 } }} label=${l}
-            control=${html`<${Checkbox} size="small" id=${'cp-' + k} checked=${PG.cp[k]} onChange=${e => { PG.cp[k] = e.target.checked; rerender(); }} />`} />`)}
-        ${PG.cp.int ? html`
-          <${Pick} id="cpDInt" label=${L2('DAISY-Intervall', 'DAISY interval')} width=${150} value=${PG.cp.dInt}
-            onChange=${v => { PG.cp.dInt = v; rerender(); }} options=${INTERVALS_DAISY.map(v => ({ value: v, label: v }))} />
-          <${Pick} id="cpEInt" label=${L2('ELA-Intervall', 'ELA interval')} width=${150} value=${PG.cp.eInt}
-            onChange=${v => { PG.cp.eInt = v; rerender(); }} options=${INTERVALS_ELA.map(v => ({ value: v, label: v }))} />` : null}
-      <//>
+      ${PG.cp.int ? html`
+        <${Pick} id="cpDInt" label="DAISY" width=${110} value=${PG.cp.dInt}
+          onChange=${v => { PG.cp.dInt = v; rerender(); }} options=${INTERVALS_DAISY.map(v => ({ value: v, label: v }))} />
+        <${Pick} id="cpEInt" label="ELA" width=${110} value=${PG.cp.eInt}
+          onChange=${v => { PG.cp.eInt = v; rerender(); }} options=${INTERVALS_ELA.map(v => ({ value: v, label: v }))} />` : null}
       <${Box} sx=${{ flex: 1 }} />
       <${Button} id="copyCancel" onClick=${cancelCopy}>${L2('Abbrechen', 'Cancel')}<//>
       <${Button} variant="contained" id="copyApply" onClick=${() => !nSel ? toast(L2('Bitte mindestens eine Meldung auswählen.', 'Please select at least one message.'))
           : !(PG.cp.daisy || PG.cp.ela || PG.cp.int) ? toast(L2('Bitte wählen, was übernommen wird.', 'Please choose what to apply.')) : applyCopy()}>
-        ${nSel === 1 ? L2('1 Meldung überschreiben', 'Overwrite 1 message') : L2(`${nSel} Meldungen überschreiben`, `Overwrite ${nSel} messages`)}<//>
+        ${L2('Überschreiben', 'Overwrite')} (${nSel})<//>
     <//>` : null}
     <${Table} id="msgTable" size="small">
       <${TableHead}><${TableRow}>
-        ${copying ? html`<${TableCell} padding="checkbox"><${Checkbox} id="copyAll" checked=${targets.length > 0 && nSel === targets.length}
-          indeterminate=${nSel > 0 && nSel < targets.length} inputProps=${{ 'aria-label': L2('Alle auswählen', 'Select all') }}
-          onChange=${e => { PG.copySel = e.target.checked ? targets.map(r => r.id) : []; rerender(); }} /><//>` : null}
+        ${copying ? html`<${TableCell} padding="checkbox" sx=${{ whiteSpace: 'nowrap', width: 84 }}>
+          <${Checkbox} id="copyAll" checked=${targets.length > 0 && nSel === targets.length}
+            indeterminate=${nSel > 0 && nSel < targets.length} inputProps=${{ 'aria-label': L2('Alle auswählen', 'Select all') }}
+            onChange=${e => { PG.copySel = e.target.checked ? targets.map(r => r.id) : []; rerender(); }} />
+          <${IconButton} id="copyPick" aria-label=${L2('Nach Typ auswählen', 'Select by type')} sx=${{ ml: -1 }}
+            onClick=${e => { PG.pickEl = e.currentTarget; rerender(); }}><${Icon}>arrow_drop_down<//><//>
+          <${M.Menu} id="copyPickMenu" anchorEl=${PG.pickEl} open=${!!PG.pickEl} onClose=${() => { PG.pickEl = null; rerender(); }}>
+            ${kinds.map(([k, rs]) => html`<${MenuItem} key=${k} data-kind=${k} onClick=${() => {
+              PG.copySel = [...new Set([...PG.copySel, ...rs.map(r => r.id)])]; PG.pickEl = null; rerender(); }}>
+              ${L2('Alle ' + k, 'All ' + KIND_EN[k])} (${rs.length})<//>`)}
+          <//>
+        <//>` : null}
         ${head.map((h, i) => html`<${TableCell} key=${i} sx=${{ fontWeight: 500, fontSize: 14, py: 1.5 }}>${h}<//>`)}<//><//>
       <${TableBody}>
         ${rows.length ? html`${group('st', L2('Stationen', 'Stations'))}${group('fz', L2('Fahrzeug', 'Vehicle'))}`
