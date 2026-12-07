@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>N8 · Journey Editor — editing arrival and departure times</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:ital,wght@0,400;0,500;0,700;1,400&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; font-family: Roboto, Arial, sans-serif; font-size: 14px; color: rgba(0,0,0,.87); background: #e9ecef; }
+  /* Variant switcher — prototype chrome, not product */
+  .variant-switch { display:flex; align-items:center; gap:12px; background:#2b2b2b; color:#fff; padding:8px 20px; font-size:14px; }
+  .variant-switch .vs-label { font-weight:500; opacity:.75; text-transform:uppercase; letter-spacing:.02em; }
+  .variant-switch .vs-opts { display:flex; gap:4px; background:rgba(255,255,255,.1); border-radius:6px; padding:3px; }
+  .variant-switch button { background:none; border:none; color:rgba(255,255,255,.75); font:inherit; padding:5px 12px; border-radius:4px; cursor:pointer; white-space:nowrap; }
+  .variant-switch button:hover { color:#fff; }
+  .variant-switch button.on { background:#fff; color:#222; font-weight:500; }
+  .variant-switch .vs-demo { margin-left:auto; display:flex; gap:8px; align-items:center; }
+  .variant-switch .vs-demo button { border:1px solid rgba(255,255,255,.35); }
+  .variant-switch .vs-note { opacity:.7; }
+
+  /* App bar */
+  .appbar { height:48px; background:#1f2a5c; color:#fff; display:flex; align-items:center; padding:0 16px; gap:22px; }
+  .appbar .logo { font-weight:700; letter-spacing:.04em; margin-right:8px; }
+  .appbar .nav { display:flex; gap:22px; }
+  .appbar .nav span { display:flex; align-items:center; gap:2px; }
+  .appbar .nav .material-icons { font-size:18px; }
+  .appbar .right { margin-left:auto; display:flex; align-items:center; gap:14px; }
+  .appbar .bell { background:#d32f2f; border-radius:4px; padding:2px 8px; display:flex; align-items:center; gap:4px; }
+  .appbar .bell .material-icons { font-size:18px; }
+
+  /* Editor panel */
+  .panel { margin:16px; background:#fff; border-radius:4px; box-shadow:0 2px 4px rgba(0,0,0,.15); }
+  .panel-head { display:flex; align-items:center; gap:8px; padding:8px 12px; background:#f1f1f1; border-bottom:1px solid #e0e0e0; }
+  .panel-head h1 { font-size:16px; font-weight:700; margin:0; }
+  .chip { font-size:14px; padding:2px 10px; border-radius:12px; background:#ed8a2c; color:#fff; }
+  .panel-head .tools { margin-left:auto; display:flex; gap:10px; color:#555; }
+  .panel-head .material-icons { font-size:18px; }
+  .tabs { display:flex; gap:4px; padding:0 4px; border-bottom:1px solid #e0e0e0; }
+  .tab { padding:12px 14px; font-weight:500; text-transform:uppercase; color:rgba(0,0,0,.6); border-bottom:2px solid transparent; }
+  .tab.on { color:#1976d2; border-color:#1976d2; }
+  .meta { display:flex; align-items:center; padding:12px; gap:16px; }
+  .filled { background:#f0f0f0; border-bottom:1px solid #8a8a8a; border-radius:4px 4px 0 0; padding:6px 10px 6px; min-width:104px; }
+  .filled small { display:block; font-size:14px; color:rgba(0,0,0,.6); transform:scale(.86); transform-origin:left; margin-bottom:-2px; }
+  .filled b { font-weight:400; font-size:16px; }
+  .meta .date { margin-left:auto; display:flex; align-items:center; gap:10px; }
+  .meta .updated { margin-left:auto; display:flex; align-items:center; gap:6px; }
+  .meta .updated .material-icons { color:#1976d2; font-size:20px; }
+  .actions { display:flex; align-items:center; gap:8px; padding:0 12px 8px; }
+  .actions .repl { font-weight:700; }
+  .actions .unsaved { margin-left:auto; color:#1565c0; font-weight:500; display:none; align-items:center; gap:6px; }
+  .actions .unsaved.show { display:flex; }
+  .actions .unsaved .dot { width:10px; height:10px; border-radius:50%; background:#1976d2; }
+  .v1 .actions .unsaved { color:#c62828; }
+  .v1 .actions .unsaved .dot { background:#c62828; }
+  .actions .spacer { margin-left:auto; }
+  .actions .unsaved.show + .spacer { margin-left:0; }
+  .btn { font:inherit; font-weight:500; text-transform:uppercase; letter-spacing:.02em; border-radius:4px; padding:5px 12px; cursor:pointer; display:inline-flex; align-items:center; gap:4px; }
+  .btn-outlined { background:#fff; color:#1976d2; border:1px solid rgba(25,118,210,.5); }
+  .btn-outlined:hover { background:rgba(25,118,210,.04); }
+  .btn-contained { background:#1976d2; color:#fff; border:1px solid #1976d2; box-shadow:0 1px 3px rgba(0,0,0,.2); }
+  .btn-contained:hover { background:#1565c0; }
+  .btn-muted { background:#fff; color:rgba(0,0,0,.5); border:1px solid #d6d6d6; }
+  .btn .material-icons { font-size:18px; }
+
+  /* Table */
+  .tbl-wrap { margin:0 12px; border:1px solid #e0e0e0; border-radius:4px; overflow:visible; }
+  table.jt { width:100%; border-collapse:collapse; table-layout:fixed; }
+  .jt th { text-align:left; font-weight:500; background:#f5f5f5; padding:8px 6px; border-bottom:1px solid #e0e0e0; border-right:2px solid #e8e8e8; white-space:nowrap; position:relative; }
+  .jt th:last-child { border-right:none; }
+  .jt th .tip { text-decoration:underline dotted; text-underline-offset:3px; cursor:help; }
+  .jt td { padding:0 6px; height:34px; border-bottom:1px solid #e6e6e6; white-space:nowrap; position:relative; }
+  .jt tr.passed td { background:#fffbe6; }
+  .jt tr.upcoming td { background:#f8f9fb; }
+  .jt td.station { line-height:1.15; padding-top:3px; padding-bottom:3px; }
+  .jt td.station a { color:#1976d2; font-size:14px; margin-right:4px; }
+  .pass-ico { width:20px; height:20px; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; color:#fff; }
+  .pass-ico .material-icons { font-size:16px; }
+  .pass-stop { background:#43a047; } .pass-through { background:#f5b52e; } .pass-end { background:#f5b52e; border-radius:4px; }
+  .num-tip { text-decoration:underline dotted; text-underline-offset:3px; }
+
+  /* time cells */
+  td.t { cursor:default; }
+  td.t.editable { cursor:text; }
+  td.t.editable:hover { outline:1px solid #9e9e9e; outline-offset:-1px; }
+  td.t .val { display:inline-flex; align-items:baseline; gap:4px; }
+  td.t .val.est { font-style:italic; }
+  .v1 td.t .val.est span.tm { text-decoration:underline dotted; text-underline-offset:3px; }
+  td.t .star { color:#1565c0; font-weight:700; font-style:normal; cursor:help; }
+  td.t .src { position:absolute; right:6px; top:50%; transform:translateY(-50%); background:none; border:none; padding:2px; cursor:pointer; color:#5f5f5f; border-radius:50%; display:flex; }
+  td.t .src:hover { background:rgba(0,0,0,.06); }
+  td.t .src .material-icons { font-size:22px; }
+  td.t .src svg { width:22px; height:22px; }
+  td.t.d-early { background:#dcebfb !important; }
+  td.t.d-ok    { background:#dff1df !important; }
+  td.t.d-small { background:#fcf4c4 !important; }
+  td.t.d-big   { background:#f7d0d5 !important; }
+  td.t.empty   { background:#f3f4f6 !important; }
+  tr.passed td.t.empty { background:#f6f5ee !important; }
+  td.t.pending { box-shadow: inset 0 0 0 2px #1976d2; }
+  .v1 td.t.pending { box-shadow: inset 0 0 0 1px #d32f2f; }
+  td.t.err { box-shadow: inset 0 0 0 2px #d32f2f !important; }
+  td.t .linked { color:#1565c0; font-size:14px; font-style:normal; margin-left:2px; }
+
+  /* inline editor */
+  .cell-input { position:absolute; inset:2px; width:calc(100% - 4px); height:calc(100% - 4px); font:inherit; font-size:15px; padding:0 8px; border:2px solid #1976d2; border-radius:2px; outline:none; background:#fff; }
+  .v1 .cell-input { border:1px solid #8a8a8a; background:#ece9dc; }
+  .cell-input.bad { border-color:#d32f2f; }
+  .hint { position:absolute; left:2px; top:calc(100% + 2px); z-index:30; background:#fff; border:1px solid #d0d0d0; box-shadow:0 4px 10px rgba(0,0,0,.15); border-radius:4px; padding:8px 10px; white-space:nowrap; font-size:14px; min-width:100%; }
+  .hint .res { font-weight:500; }
+  .hint .res.bad { color:#c62828; }
+  .hint .how { color:rgba(0,0,0,.6); margin-top:4px; }
+  .hint kbd { font-family:inherit; border:1px solid #ccc; border-bottom-width:2px; border-radius:3px; padding:0 4px; font-size:14px; background:#fafafa; }
+
+  /* popover */
+  .pop { position:absolute; z-index:40; background:#fff; border-radius:4px; box-shadow:0 5px 18px rgba(0,0,0,.22); min-width:640px; }
+  .pop table { border-collapse:collapse; width:100%; }
+  .pop th, .pop td { text-align:left; padding:10px 14px; border-bottom:1px solid #eee; white-space:nowrap; }
+  .pop th { font-weight:500; background:#f7f7f7; }
+  .pop td .srcname { display:flex; align-items:center; gap:8px; }
+  .pop td .material-icons { font-size:20px; color:#5f5f5f; }
+  .pop tr.cur td { background:#f1f6fd; }
+  .pop .foot { display:flex; align-items:center; gap:12px; padding:10px 14px; }
+  .pop .foot .who { color:rgba(0,0,0,.6); }
+  .pop .foot .btn { margin-left:auto; }
+
+  .tip-bubble { position:fixed; z-index:60; background:#616161; color:#fff; padding:6px 10px; border-radius:4px; font-size:14px; pointer-events:none; max-width:340px; }
+
+  .bottom-actions { display:flex; gap:8px; padding:10px 12px 14px; }
+  .legend { display:flex; gap:16px; padding:0 12px 14px; color:rgba(0,0,0,.6); flex-wrap:wrap; }
+  .legend span { display:inline-flex; align-items:center; gap:6px; }
+  .legend i { width:14px; height:14px; border-radius:3px; display:inline-block; border:1px solid rgba(0,0,0,.08); }
+
+  .snack { position:fixed; left:24px; bottom:24px; background:#323232; color:#fff; padding:12px 16px; border-radius:4px; box-shadow:0 3px 8px rgba(0,0,0,.3); z-index:70; display:none; max-width:560px; }
+  .snack.show { display:block; }
+</style>
+</head>
+<body>
+<div class="variant-switch" id="vswitch">
+  <span class="vs-label">Time editing</span>
+  <div class="vs-opts">
+    <button id="vs-1" onclick="setVariant(1)">1 · Current</button>
+    <button id="vs-2" class="on" onclick="setVariant(2)">2 · Proposed</button>
+  </div>
+  <div class="vs-demo">
+    <span class="vs-note">Demo:</span>
+    <button id="demo-aramis" onclick="demoAramis()">ARAMIS reports next station</button>
+    <button id="demo-reset" onclick="demoReset()">Reset demo</button>
+  </div>
+</div>
+
+<div class="appbar">
+  <span class="logo">ISR</span>
+  <div class="nav">
+    <span>Maps <i class="material-icons">expand_more</i></span><span>Station view</span><span>Events</span><span>Live announcements</span>
+    <span>Journeys <i class="material-icons">expand_more</i></span><span>Systems <i class="material-icons">expand_more</i></span>
+    <span>Content Management <i class="material-icons">expand_more</i></span><span>Help</span>
+  </div>
+  <div class="right"><span class="bell"><i class="material-icons">notifications</i>8</span><span>Jane Doe</span></div>
+</div>
+
+<div class="panel" id="app">
+  <div class="panel-head">
+    <h1>Train - 41</h1><span class="chip">Delayed</span>
+    <div class="tools"><i class="material-icons">close_fullscreen</i><i class="material-icons">close</i></div>
+  </div>
+  <div class="tabs"><div class="tab on">Editor</div><div class="tab">Change logs</div></div>
+  <div class="meta">
+    <div class="filled"><small>Train number</small><b>41</b></div>
+    <div class="date"><i class="material-icons">chevron_left</i><div class="filled"><small>Date</small><b>06/12/2026</b></div><i class="material-icons">chevron_right</i></div>
+    <div class="updated">Last updated: <span id="last-upd">18:20:14</span> <i class="material-icons">sync</i></div>
+  </div>
+  <div class="actions">
+    <span class="repl">Replacement: -</span>
+    <span class="unsaved" id="unsaved"><span class="dot"></span><span id="unsaved-txt"></span></span>
+    <span class="spacer"></span>
+    <button class="btn btn-muted" onclick="toast('Delete journey is not part of this prototype.')">Delete journey</button>
+    <button class="btn btn-outlined" id="btn-reset" onclick="discard()"><i class="material-icons">expand_more</i>Reset</button>
+    <button class="btn btn-contained" id="btn-save" onclick="save()">Save</button>
+  </div>
+  <div class="tbl-wrap">
+    <table class="jt" id="jt">
+      <colgroup>
+        <col style="width:16%"><col style="width:7%"><col style="width:7%"><col style="width:7%"><col style="width:7%">
+        <col style="width:11%"><col style="width:7%"><col style="width:11%"><col style="width:14%"><col style="width:13%">
+      </colgroup>
+      <thead><tr>
+        <th>Station Name</th>
+        <th><span class="tip" data-tip="Stop, pass through or end of journey">Pass Type</span></th>
+        <th><span class="tip" data-tip="Platform (Planned)">Plat. (Pl.)</span></th>
+        <th><span class="tip" data-tip="Platform (Actual)">Plat. (Act.)</span></th>
+        <th><span class="tip" data-tip-key="arrPl">Arr. (Pl.)</span></th>
+        <th><span class="tip" data-tip-key="arrEst">Arr. (Est./Act.)</span></th>
+        <th><span class="tip" data-tip-key="depPl">Dep. (Pl.)</span></th>
+        <th><span class="tip" data-tip-key="depEst">Dep. (Est./Act.)</span></th>
+        <th>Cancellation</th>
+        <th>Replacement</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div class="bottom-actions">
+    <button class="btn btn-outlined" onclick="toast('New stop is not part of this prototype.')">New stop</button>
+    <button class="btn btn-outlined" onclick="toast('Pass type is not part of this prototype.')">Pass type</button>
+    <button class="btn btn-outlined" onclick="toast('Cancellation is not part of this prototype.')">Cancellation</button>
+    <button class="btn btn-outlined" onclick="toast('Replacement is not part of this prototype.')">Replacement</button>
+  </div>
+  <div class="legend" id="legend">
+    <span><i style="background:#dcebfb"></i>Early</span>
+    <span><i style="background:#dff1df"></i>On time</span>
+    <span><i style="background:#fcf4c4"></i>Small delay</span>
+    <span><i style="background:#f7d0d5"></i>Big delay</span>
+    <span><i style="background:#fffbe6"></i>Passed station</span>
+    <span id="legend-star"><b style="color:#1565c0">*</b>&nbsp;Manual time</span>
+    <span id="legend-pending"><i style="background:#fff;box-shadow:inset 0 0 0 2px #1976d2"></i>Unsaved change</span>
+  </div>
+</div>
+
+<div class="snack" id="snack" role="status"></div>
+
+<script>
+/* ---------- helpers ---------- */
+const toMin = s => { const [h, m] = s.split(':').map(Number); return h * 60 + m; };
+const fmt = m => { if (m == null) return '-'; if (!(variant === 1 && m >= 1440)) m = ((m % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0'); };
+const sgn = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d);
+const T = s => (s ? toMin(s) : null);
+/* Delay thresholds are sample values — real thresholds not provided yet. */
+const dClass = d => d < 0 ? 'd-early' : d === 0 ? 'd-ok' : d < 10 ? 'd-small' : 'd-big';
+const ICON = {
+  aramis: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="3" width="2.2" height="18"/><rect x="15.8" y="3" width="2.2" height="18"/><rect x="4" y="6" width="16" height="2"/><rect x="4" y="11" width="16" height="2"/><rect x="4" y="16" width="16" height="2"/></svg>',
+  est: '<i class="material-icons">schedule</i>',
+  gps: '<i class="material-icons">share_location</i>',
+  occ: '<i class="material-icons">support_agent</i>'
+};
+const NOW = toMin('18:20');
+
+/* ---------- sample data (train 41, from Ignat's screenshots) ---------- */
+function seed() {
+  const r = (name, code, links, pass, plat, aPl, aVal, aSrc, dPl, dVal, dSrc, aRef) => ({
+    name, code, links, pass, plat,
+    arr: { pl: T(aPl), ref: T(aRef || aPl), val: T(aVal), src: aSrc, manual: false, sys: null },
+    dep: { pl: T(dPl), ref: T(dPl), val: T(dVal), src: dSrc, manual: false, sys: null }
+  });
+  return [
+    r('TLV-Center', 'TM', ['759', '973', '756'], 'stop', '3', '17:10', null, null, '17:12', null, null),
+    r('TA HaShalom', 'HSM', ['759', '756', '973'], 'stop', '2', '17:15', null, null, '17:17', null, null),
+    r('TA HaHagana', 'HGA', ['756', '759', '973'], 'stop', '3', '17:20', null, null, '17:22', null, null),
+    r('Kfar Habbad', 'HBD', ['973'], 'through', '2', null, null, null, '17:29', null, null),
+    r('Lod - Ganne Aviv', 'GAV', ['973'], 'through', '2', null, null, null, '17:31', null, null),
+    r('Lod', 'LOD', ['973'], 'stop', '1', '17:36', null, null, '17:38', null, null),
+    r('Ramla', 'RM', [], 'stop', '2', '17:42', null, null, '17:43', null, null),
+    r('Mazkeret Batya', 'MZB', [], 'stop', '2', '17:51', null, null, '17:52', null, null),
+    r('Kfar Menachem', 'NCM', [], 'through', '2', null, '18:02', 'aramis', '17:59', '18:03', 'aramis', '17:58'),
+    r("Qiryat Mal'akhi - Yoav", 'KMN', [], 'stop', '2', '18:00', '18:03', 'aramis', '18:01', '18:06', 'aramis'),
+    r('Kiryat Gat', 'GT', ['4617'], 'stop', '3', '18:12', '18:16', 'aramis', '18:14', '18:19', 'aramis'),
+    r('Lehavim - Rahat', 'LHVR', [], 'stop', '1', '18:31', '18:36', 'est', '18:32', '18:37', 'est'),
+    r('B. Sheva Uni', 'BS', ['48'], 'stop', '3', '18:41', '18:46', 'est', '18:43', '18:47', 'est'),
+    r('Be\'er Sheva Center', 'BSM', ['48', '4510'], 'end', '2', '18:50', '18:55', 'est', null, null, null)
+  ];
+}
+let rows = seed();
+let variant = 2;
+let pending = {};          // key "i:arr" -> {val, linked}
+let editing = null;        // {i, col, kind}
+let aramisStep = 0;
+
+const tipText = () => variant === 2 ? {
+  arrPl: 'Planned arrival', depPl: 'Planned departure',
+  arrEst: 'Estimated arrival. Replaced by the actual time after arrival. Click a time to change it.',
+  depEst: 'Estimated departure. Replaced by the actual time after departure. Click a time to change it.'
+} : {
+  arrPl: 'Arrival (Planned)', depPl: 'Departure (Planned)',
+  arrEst: 'Estimated arrival, replaced by actual after arrival',
+  depEst: 'Estimated departure, replaced by actual after departure'
+};
+
+/* ---------- parsing (variant 2: one field, two formats) ---------- */
+function parseV2(raw, ref) {
+  const s = raw.trim().replace(/\s+/g, '').replace('−', '-');
+  if (!s) return { err: 'Enter a time or a delay' };
+  let m;
+  if ((m = s.match(/^([+-])(\d{1,4})$/))) { const d = (m[1] === '-' ? -1 : 1) * +m[2]; return { val: ref + d, d, how: 'delay' }; }
+  if ((m = s.match(/^(\d{1,2})$/))) { const d = +m[1]; return { val: ref + d, d, how: 'delay' }; }
+  if ((m = s.match(/^(\d{1,2}):?(\d{2})$/)) && (s.includes(':') || s.length >= 3)) {
+    const h = +m[1], mi = +m[2];
+    if (h > 23 || mi > 59) return { err: 'Not a valid time' };
+    let v = h * 60 + mi; let d = v - ref;
+    if (d < -720) { d += 1440; v += 1440; } else if (d > 720) { d -= 1440; v -= 1440; }
+    return { val: v, d, how: 'time' };
+  }
+  return { err: 'Not a time or a delay' };
+}
+
+/* ---------- render ---------- */
+function cellView(i, col) {
+  const c = rows[i][col]; const key = i + ':' + col; const p = pending[key];
+  const val = p ? p.val : c.val;
+  const isEst = p ? false : c.src === 'est';
+  const manual = !p && c.manual;
+  const editable = c.pl != null || c.ref != null && c.val != null;
+  let cls = 't ' + (editable ? 'editable ' : '');
+  if (val == null) cls += 'empty';
+  else cls += dClass(val - c.ref);
+  if (p) cls += ' pending';
+  let inner = '';
+  if (val != null) {
+    const d = val - c.ref;
+    const star = manual && variant === 2 ? '<span class="star" data-tip="Manual time">*</span>' : '';
+    const v1star = p && variant === 1 ? '*' : '';
+    const tipAttr = variant === 1 && isEst ? ' data-tip="Estimated time. Actual time is shown after arrival or departure."' : '';
+    inner = `<span class="val ${isEst ? 'est' : ''}"><span class="tm"${tipAttr}>${fmt(val)} (${sgn(d).replace('±', '+')})${v1star}</span>${star}${p && p.linked && variant === 2 ? '<span class="linked" data-tip="Moved with the arrival">↳</span>' : ''}</span>`;
+    const srcKind = p ? (c.src || 'est') : c.src;
+    if (srcKind) inner += `<button class="src" data-src="${i}:${col}" aria-label="Time sources" data-tip="${variant === 2 ? 'Time sources' : ''}">${srcKind === 'aramis' ? ICON.aramis : ICON.est}</button>`;
+  } else inner = '<span class="val">-</span>';
+  return `<td class="${cls}" data-cell="${i}:${col}" data-kind="est">${inner}</td>`;
+}
+function plView(i, col) {
+  const c = rows[i][col];
+  const editable = variant === 1 && c.pl != null;
+  return `<td class="${editable ? 't editable' : ''}" data-cell="${i}:${col}" data-kind="pl">${c.pl != null ? fmt(c.pl) : '-'}</td>`;
+}
+function render() {
+  const tb = document.getElementById('tbody');
+  tb.innerHTML = rows.map((r, i) => {
+    const passed = isPassed(r);
+    const ico = r.pass === 'stop' ? '<span class="pass-ico pass-stop"><i class="material-icons">check</i></span>'
+      : r.pass === 'through' ? '<span class="pass-ico pass-through"><i class="material-icons">arrow_forward</i></span>'
+      : '<span class="pass-ico pass-end"><i class="material-icons">flag</i></span>';
+    return `<tr class="${passed ? 'passed' : 'upcoming'}" data-row="${i}">
+      <td class="station">${r.name} (${r.code})${r.links.length ? '<br>' + r.links.map(l => `<a href="#" onclick="return false">${l}</a>`).join('') : ''}</td>
+      <td>${ico}</td>
+      <td><span class="num-tip">${r.plat}</span></td><td>-</td>
+      ${plView(i, 'arr')}${cellView(i, 'arr')}${plView(i, 'dep')}${cellView(i, 'dep')}
+      <td>-</td><td>-</td></tr>`;
+  }).join('');
+  const n = Object.keys(pending).length;
+  const u = document.getElementById('unsaved');
+  u.classList.toggle('show', n > 0);
+  document.getElementById('unsaved-txt').textContent = n === 1 ? '1 unsaved change' : n + ' unsaved changes';
+  document.getElementById('legend-star').style.display = variant === 2 ? '' : 'none';
+  document.getElementById('legend-pending').innerHTML = variant === 2
+    ? '<i style="background:#fff;box-shadow:inset 0 0 0 2px #1976d2"></i>Unsaved change'
+    : '<i style="background:#fff;box-shadow:inset 0 0 0 1px #d32f2f"></i>Unsaved change';
+  const tt = tipText();
+  document.querySelectorAll('th .tip[data-tip-key]').forEach(el => el.dataset.tip = tt[el.dataset.tipKey]);
+}
+const isPassed = r => { const a = r.dep.val ?? r.dep.pl ?? r.arr.val ?? r.arr.pl; return (r.arr.src === 'aramis' || r.dep.src === 'aramis') || a < NOW - 20; };
+
+/* ---------- editing ---------- */
+document.addEventListener('click', e => {
+  const srcBtn = e.target.closest('.src');
+  if (srcBtn) { e.stopPropagation(); openPop(srcBtn); return; }
+  if (e.target.closest('.pop')) return;
+  closePop();
+  const td = e.target.closest('td[data-cell]');
+  if (!td || !td.classList.contains('editable')) return;
+  if (editing && editing.td === td) return;
+  const [i, col] = td.dataset.cell.split(':');
+  startEdit(+i, col, td.dataset.kind, td);
+});
+
+function startEdit(i, col, kind, td) {
+  if (editing) finishEdit(true);
+  td = td || document.querySelector(`td[data-cell="${i}:${col}"][data-kind="${kind}"]`);
+  if (!td) return;
+  const c = rows[i][col];
+  const inp = document.createElement('input');
+  inp.className = 'cell-input'; inp.autocomplete = 'off';
+  const hint = document.createElement('div'); hint.className = 'hint';
+  if (variant === 2) {
+    const cur = pending[i + ':' + col]?.val ?? c.val;
+    inp.value = cur != null ? fmt(cur) : '';
+    inp.placeholder = 'Time or delay';
+  } else if (kind === 'pl') {
+    inp.type = 'number'; inp.value = '';
+  } else {
+    inp.placeholder = 'hh:mm'; inp.value = '';
+  }
+  td.appendChild(inp);
+  if (variant === 2) td.appendChild(hint);
+  editing = { i, col, kind, td, inp, hint };
+  inp.focus(); inp.select();
+  const upd = () => updateHint();
+  inp.addEventListener('input', () => {
+    if (variant === 1 && kind === 'est') { // current mask: digits + auto colon, 5 chars
+      let v = inp.value.replace(/[^\d]/g, '').slice(0, 4);
+      if (v.length > 2) v = v.slice(0, 2) + ':' + v.slice(2);
+      inp.value = v;
+    }
+    upd();
+  });
+  inp.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter') { ev.preventDefault(); const ok = finishEdit(true); if (ok && variant === 2) moveNext(i, col, ev.shiftKey ? -1 : 1); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); finishEdit(false); }
+    else if (ev.key === 'Tab' && variant === 2) { ev.preventDefault(); const ok = finishEdit(true); if (ok) moveTab(i, col, ev.shiftKey); }
+  });
+  inp.addEventListener('blur', () => setTimeout(() => { if (editing && editing.inp === inp) finishEdit(true, true); }, 120));
+  upd();
+}
+function updateHint() {
+  if (!editing || variant !== 2) return;
+  const { i, col, inp, hint } = editing; const c = rows[i][col];
+  const r = parseV2(inp.value, c.ref);
+  inp.classList.toggle('bad', !!r.err && inp.value.trim() !== '');
+  const how = '<div class="how">Type a time (<b>1822</b> or <b>18:22</b>) or a delay (<b>18</b>, <b>+120</b>, <b>-3</b>) · <kbd>Enter</kbd> next station · <kbd>Esc</kbd> cancel</div>';
+  if (inp.value.trim() === '') hint.innerHTML = `<div class="res">Planned ${fmt(c.ref)}</div>` + how;
+  else if (r.err) hint.innerHTML = `<div class="res bad">${r.err}</div>` + how;
+  else hint.innerHTML = `<div class="res" id="hint-res">→ ${fmt(r.val)} (${sgn(r.d).replace('±', '+')})${r.how === 'delay' ? ' · delay ' + r.d + ' min' : ''}${col === 'arr' && rows[i].dep.val != null ? ' · departure moves too' : ''}</div>` + how;
+}
+function finishEdit(commit, fromBlur) {
+  if (!editing) return false;
+  const { i, col, kind, inp } = editing; const c = rows[i][col]; const raw = inp.value.trim();
+  let ok = true;
+  if (commit && raw !== '') {
+    if (variant === 2) {
+      const r = parseV2(raw, c.ref);
+      if (r.err) { if (!fromBlur) { updateHint(); return false; } ok = false; }
+      else setPending(i, col, r.val);
+    } else if (kind === 'pl') {
+      const n = parseInt(raw, 10);
+      if (!isNaN(n)) setPending(i, col, c.ref + n, true); // current: number = delay, written into Est/Act
+    } else {
+      const m = raw.match(/^(\d{2}):(\d{2})$/);
+      if (m) setPending(i, col, +m[1] * 60 + +m[2], true); // current: no range check (47:01 accepted)
+      else ok = false;
+    }
+  }
+  editing = null;
+  render();
+  return ok;
+}
+function setPending(i, col, val, noLink) {
+  const c = rows[i][col];
+  if (val === c.val && !c.manual) { delete pending[i + ':' + col]; }
+  else pending[i + ':' + col] = { val, linked: false };
+  if (variant === 2 && !noLink && col === 'arr') {
+    const dep = rows[i].dep; const dk = i + ':dep';
+    if (dep.val != null && !(pending[dk] && !pending[dk].linked)) {
+      const base = c.val ?? c.ref; const shift = val - base;
+      if (shift === 0) delete pending[dk];
+      else pending[dk] = { val: dep.val + shift, linked: true };
+    }
+  }
+}
+const editableCells = () => {
+  const list = [];
+  rows.forEach((r, i) => ['arr', 'dep'].forEach(col => { const c = r[col]; if (c.pl != null || (c.ref != null && c.val != null)) list.push([i, col]); }));
+  return list;
+};
+function moveNext(i, col, dir) {
+  for (let j = i + dir; j >= 0 && j < rows.length; j += dir) {
+    const c = rows[j][col]; if (c.pl != null || (c.ref != null && c.val != null)) return startEdit(j, col, 'est');
+  }
+}
+function moveTab(i, col, back) {
+  const l = editableCells(); const k = l.findIndex(x => x[0] === i && x[1] === col);
+  const n = l[k + (back ? -1 : 1)]; if (n) startEdit(n[0], n[1], 'est');
+}
+
+/* ---------- save / reset ---------- */
+function save() {
+  if (editing) finishEdit(true);
+  const keys = Object.keys(pending);
+  if (!keys.length) { toast('No changes to save.'); return; }
+  let lastIdx = -1, lastDelay = 0;
+  keys.forEach(k => {
+    const [i, col] = k.split(':'); const c = rows[+i][col]; const p = pending[k];
+    if (p.revert) { c.val = c.sys.val; c.src = c.sys.src; c.manual = false; c.sys = null; }
+    else {
+      if (!c.manual) { c.sys = { val: c.val, src: c.src }; c.wasActual = c.src === 'aramis'; }
+      c.val = p.val; c.manual = variant === 2;
+      if (!c.src) c.src = 'est';
+    }
+    const idx = +i, d = c.val - c.ref;
+    if (idx > lastIdx || (idx === lastIdx && col === 'dep')) { lastIdx = idx; lastDelay = d; }
+  });
+  // apply the new delay to all later stations (estimates only; actuals and manual times stay)
+  let n = 0;
+  for (let j = lastIdx + 1; j < rows.length; j++) ['arr', 'dep'].forEach(col => {
+    const c = rows[j][col]; if (c.pl == null || c.src === 'aramis' || c.manual) return;
+    c.val = c.ref + lastDelay; c.src = 'est'; n++;
+  });
+  pending = {};
+  render();
+  const st = [...new Set(keys.map(k => k.split(':')[0]))].length;
+  toast(`Changes saved for ${st} station${st > 1 ? 's' : ''}.` + (n ? ` Delay ${sgn(lastDelay).replace('±', '+')} min applied to later stations.` : ''));
+}
+function discard() {
+  if (editing) finishEdit(false);
+  const n = Object.keys(pending).length;
+  if (!n) { toast('No unsaved changes.'); return; }
+  pending = {}; render(); toast('Unsaved changes discarded.');
+}
+
+/* ---------- sources popover ---------- */
+let pop = null;
+function openPop(btn) {
+  closePop();
+  const [i, col] = btn.dataset.src.split(':'); const c = rows[+i][col];
+  const pl = fmt(c.pl ?? c.ref) + ':00';
+  const sys = c.manual ? c.sys : { val: c.val, src: c.src };
+  const aramisVal = c.aramisSeen != null ? c.aramisSeen : (sys && sys.src === 'aramis' ? sys.val : null);
+  const estVal = sys && sys.src === 'est' ? sys.val : null;
+  const line = (key, name, v, cur) => `<tr class="${cur ? 'cur' : ''}"><td><span class="srcname">${ICON[key]} ${name}</span></td><td>${pl}</td><td>-</td><td>${v != null ? fmt(v) + ':00' : '-'}</td><td>${v != null ? v - c.ref : '-'}</td></tr>`;
+  let html = `<table><thead><tr><th>Time Source</th><th>Plan (Timetable)</th><th>Plan (Infra.)</th><th>Actual Time</th><th>Delta (in min)</th></tr></thead><tbody>
+    ${line('aramis', 'ARAMIS', aramisVal, !c.manual && c.src === 'aramis')}
+    ${line('est', 'Estimation', estVal, !c.manual && c.src === 'est')}
+    ${line('gps', 'Mobile GPS', null, false)}
+    ${line('occ', 'OCC', c.manual ? c.val : null, c.manual)}</tbody></table>`;
+  if (variant === 2 && c.manual) {
+    html += `<div class="foot"><span class="who">Set manually by Jane Doe · shown to passengers</span>
+      <button class="btn btn-outlined" id="use-system" onclick="useSystem(${i},'${col}')">Use system time</button></div>`;
+  }
+  pop = document.createElement('div'); pop.className = 'pop'; pop.innerHTML = html; pop.id = 'src-pop';
+  document.body.appendChild(pop);
+  const r = btn.getBoundingClientRect();
+  let left = r.right + window.scrollX - 640; if (left < 8) left = 8;
+  pop.style.left = left + 'px'; pop.style.top = (r.bottom + window.scrollY + 6) + 'px';
+}
+function closePop() { if (pop) { pop.remove(); pop = null; } }
+function useSystem(i, col) {
+  const c = rows[i][col]; closePop();
+  pending[i + ':' + col] = { val: c.sys ? c.sys.val : c.val, linked: false, revert: true };
+  render(); toast('System time restored. Save to apply.');
+}
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closePop(); });
+
+/* ---------- demo: ARAMIS reports the next upcoming station ---------- */
+function demoAramis() {
+  const j = rows.findIndex(r => r.arr.src !== 'aramis' && r.arr.pl != null && r.arr.val != null);
+  if (j < 0) { toast('No upcoming stations left.'); return; }
+  const r = rows[j]; const actual = r.arr.ref + 6 + aramisStep;
+  ['arr', 'dep'].forEach(col => {
+    const c = r[col]; if (c.pl == null) return;
+    const v = col === 'arr' ? actual : actual + (c.ref - r.arr.ref);
+    if (c.manual && c.wasActual) { c.aramisSeen = v; return; } // manual actual is kept
+    c.val = v; c.src = 'aramis'; c.manual = false; c.sys = null; delete pending[j + ':' + col];
+  });
+  aramisStep++;
+  render();
+  toast(`ARAMIS: train 41 arrived at ${r.name} (${r.code}). Estimates there are replaced by the actual time.`);
+}
+function demoReset() { rows = seed(); pending = {}; aramisStep = 0; closePop(); render(); toast('Demo reset.'); }
+
+/* ---------- tooltips ---------- */
+let bubble = null;
+document.addEventListener('mouseover', e => {
+  const el = e.target.closest('[data-tip]'); if (!el || !el.dataset.tip) return;
+  bubble?.remove(); bubble = document.createElement('div'); bubble.className = 'tip-bubble'; bubble.textContent = el.dataset.tip;
+  document.body.appendChild(bubble);
+  const r = el.getBoundingClientRect(); bubble.style.left = Math.min(r.left, innerWidth - 350) + 'px'; bubble.style.top = (r.bottom + 6) + 'px';
+});
+document.addEventListener('mouseout', e => { if (e.target.closest('[data-tip]')) { bubble?.remove(); bubble = null; } });
+
+/* ---------- snack ---------- */
+let snackT;
+function toast(msg) { const s = document.getElementById('snack'); s.textContent = msg; s.classList.add('show'); clearTimeout(snackT); snackT = setTimeout(() => s.classList.remove('show'), 4000); }
+
+/* ---------- variants ---------- */
+function setVariant(v) {
+  variant = v; if (editing) finishEdit(false); pending = {}; closePop();
+  document.getElementById('vs-1').classList.toggle('on', v === 1);
+  document.getElementById('vs-2').classList.toggle('on', v === 2);
+  document.getElementById('app').classList.toggle('v1', v === 1);
+  history.replaceState(null, '', '#v' + v);
+  render();
+}
+setVariant(location.hash === '#v1' ? 1 : 2);
+</script>
+</body>
+</html>
