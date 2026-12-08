@@ -187,10 +187,10 @@
         <th><span class="tip" data-tip="Stop, pass through or end of journey">Pass Type</span></th>
         <th><span class="tip" data-tip="Platform (Planned)">Plat. (Pl.)</span></th>
         <th><span class="tip" data-tip="Platform (Actual)">Plat. (Act.)</span></th>
-        <th><span class="tip" data-tip-key="arrPl">Arr. (Pl.)</span></th>
-        <th><span class="tip" data-tip-key="arrEst">Arr. (Est./Act.)</span></th>
-        <th><span class="tip" data-tip-key="depPl">Dep. (Pl.)</span></th>
-        <th><span class="tip" data-tip-key="depEst">Dep. (Est./Act.)</span></th>
+        <th><span class="tip" data-tip-key="arrPl" data-h="arrPl">Arr. (Pl.)</span></th>
+        <th><span class="tip" data-tip-key="arrEst" data-h="arrEst">Arr. (Est./Act.)</span></th>
+        <th><span class="tip" data-tip-key="depPl" data-h="depPl">Dep. (Pl.)</span></th>
+        <th><span class="tip" data-tip-key="depEst" data-h="depEst">Dep. (Est./Act.)</span></th>
         <th>Cancellation</th>
         <th>Replacement</th>
       </tr></thead>
@@ -254,9 +254,9 @@ let editing = null;        // {i, col, kind}
 let aramisStep = 0;
 
 const tipText = () => variant === 2 ? {
-  arrPl: 'Planned arrival', depPl: 'Planned departure',
-  arrEst: 'Estimated arrival. Replaced by the actual time after arrival. Click a time to change it.',
-  depEst: 'Estimated departure. Replaced by the actual time after departure. Click a time to change it.'
+  arrPl: 'Scheduled arrival, from the timetable. Can\'t be changed.', depPl: 'Scheduled departure, from the timetable. Can\'t be changed.',
+  arrEst: 'Updated arrival: edited, estimated or actual. Click a time to change it.',
+  depEst: 'Updated departure: edited, estimated or actual. Click a time to change it.'
 } : {
   arrPl: 'Arrival (Planned)', depPl: 'Departure (Planned)',
   arrEst: 'Estimated arrival, replaced by actual after arrival',
@@ -295,7 +295,7 @@ function cellView(i, col) {
   let inner = '';
   if (val != null) {
     const d = val - c.ref;
-    const star = manual && variant === 2 ? '<span class="star" data-tip="Manual time">*</span>' : '';
+    const star = manual && c.wasActual && variant === 2 ? '<span class="star" data-tip="Actual time changed manually">*</span>' : '';
     const v1star = p && variant === 1 ? '*' : '';
     const tipAttr = variant === 1 && isEst ? ' data-tip="Estimated time. Actual time is shown after arrival or departure."' : '';
     inner = `<span class="val ${isEst ? 'est' : ''}"><span class="tm"${tipAttr}>${fmt(val)} (${sgn(d).replace('±', '+')})${v1star}</span>${star}${p && p.linked && variant === 2 ? '<span class="linked" data-tip="Moved with the arrival">↳</span>' : ''}</span>`;
@@ -329,6 +329,9 @@ function render() {
   document.getElementById('unsaved-txt').textContent = n === 1 ? '1 unsaved change' : n + ' unsaved changes';
   const tt = tipText();
   document.querySelectorAll('th .tip[data-tip-key]').forEach(el => el.dataset.tip = tt[el.dataset.tipKey]);
+  const H = variant === 2 ? { arrPl: 'Arr. (Sched.)', arrEst: 'Arr. (Updated)', depPl: 'Dep. (Sched.)', depEst: 'Dep. (Updated)' }
+                          : { arrPl: 'Arr. (Pl.)', arrEst: 'Arr. (Est./Act.)', depPl: 'Dep. (Pl.)', depEst: 'Dep. (Est./Act.)' };
+  document.querySelectorAll('th [data-h]').forEach(el => el.textContent = H[el.dataset.h]);
 }
 const isPassed = r => { const a = r.dep.val ?? r.dep.pl ?? r.arr.val ?? r.arr.pl; return (r.arr.src === 'aramis' || r.dep.src === 'aramis') || a < NOW - 20; };
 
@@ -487,7 +490,7 @@ function openPop(btn) {
   const aramisVal = c.aramisSeen != null ? c.aramisSeen : (sys && sys.src === 'aramis' ? sys.val : null);
   const estVal = sys && sys.src === 'est' ? sys.val : null;
   const line = (key, name, v, cur) => `<tr class="${cur ? 'cur' : ''}"><td><span class="srcname">${ICON[key]} ${name}</span></td><td>${pl}</td><td>-</td><td>${v != null ? fmt(v) + ':00' : '-'}</td><td>${v != null ? v - c.ref : '-'}</td></tr>`;
-  let html = `<table><thead><tr><th>Time Source</th><th>Plan (Timetable)</th><th>Plan (Infra.)</th><th>Actual Time</th><th>Delta (in min)</th></tr></thead><tbody>
+  let html = `<table><thead><tr><th>Time Source</th><th>${variant === 2 ? 'Scheduled' : 'Plan (Timetable)'}</th><th>Plan (Infra.)</th><th>Actual Time</th><th>Delta (in min)</th></tr></thead><tbody>
     ${line('aramis', 'ARAMIS', aramisVal, !c.manual && c.src === 'aramis')}
     ${line('est', 'Estimation', estVal, !c.manual && c.src === 'est')}
     ${line('gps', 'Mobile GPS', null, false)}
