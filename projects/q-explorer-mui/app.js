@@ -3129,8 +3129,15 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
      deselect by clicking on 'Weitere Linien'. So only two possibilities, show
      all or show only base line." rows[0] is the base line and always stays.
      The scale, points and tooltip follow what is shown, as in the old chart. */
+  /* Ignat, 2026-12-08: "No, there are 3 states: all, only base, only other
+     lines." Two legend toggles, base line and "Weitere Linien". Hiding the
+     only visible group brings the other back, so the chart is never empty. */
+  const [base, setBase] = useState(true);
   const [others, setOthers] = useState(true);
-  const rows = others ? allRows : allRows.slice(0, 1);
+  const toggleBase = () => { if (base && !others) setOthers(true); setBase(!base); };
+  const toggleOthers = () => { if (others && !base) setBase(true); setOthers(!others); };
+  const rows = allRows.filter((r, i) => i === 0 ? base : others);
+  const shown = i => i === 0 ? base : others;
   const W = 1100, H = 430, L = 80, R = 150, T = 20, B = 140;
   const pw = W - L - R, ph = H - T - B;
   const xs = i => L + (stops.length < 2 ? pw / 2 : pw * i / (stops.length - 1));
@@ -3170,9 +3177,10 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
             <${Typography} variant="body2" sx=${{ fontWeight: 700 }}>${stops[hover][0]} ${stops[hover][1]}<//>
             ${rows.map((r, ri) => {
               const ps = r.points.filter(p => p.pos === hover && kinds.includes(p.kind));
+              const firstOther = rows.find(x => x !== allRows[0] && x.points.some(p => p.pos === hover && kinds.includes(p.kind)));
               if (!ps.length) return null;
               return html`<${Box} key=${r.line.id} sx=${{ mt: .5 }}>
-                ${ri === 1 && html`<${Typography} variant="body2" color="text.secondary">${t('la_more_lines')}<//>`}
+                ${r === firstOther && html`<${Typography} variant="body2" color="text.secondary">${t('la_more_lines')}<//>`}
                 <${Typography} variant="body2" sx=${{ color: r.line.color }}>${r.line.id}<//>
                 ${ps.map(p => html`<${Typography} key=${p.kind} variant="body2">
                   ${t(p.kind === 'arr' ? 'la_arr' : 'la_dep')}: ${laHms(p.v[q])} (${t('la_measurements')}: ${r.line.n})<//>`)}
@@ -3182,21 +3190,26 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
       <//>
       <${Stack} spacing=${.75} id="la-legend" sx=${{ minWidth: 150, pt: 4 }}>
         ${allRows.map((r, i) => html`<${React.Fragment} key=${r.line.id}>
+          ${/* Ignat, 2026-12-08: "I think we can have checkboxes to visually
+                explain." One for the base line, one for the whole group. */''}
           ${i === 1 && html`
-            <${Tooltip} title=${t(others ? 'la_hide_others' : 'la_show_others')} placement="left">
-              <${M.ButtonBase} id="la-more-lines" aria-pressed=${others} onClick=${() => setOthers(v => !v)}
-                sx=${{ justifyContent: 'flex-start', gap: .5, mt: 1, ml: -.5, px: .5, borderRadius: 1,
-                       color: 'text.secondary', '&:hover': { bgcolor: 'action.hover', color: 'text.primary' } }}>
-                <${Icon} sx=${{ fontSize: 18 }}>${others ? 'visibility' : 'visibility_off'}<//>
-                <${Typography} variant="body2">${t('la_more_lines')}<//>
-              <//>
+            <${FormControlLabel} id="la-more-lines" data-shown=${others ? '1' : '0'} sx=${{ mt: 1, mr: 0 }}
+              control=${html`<${Checkbox} size="small" checked=${others} onChange=${toggleOthers} sx=${{ py: .25 }} />`}
+              label=${html`<${Typography} variant="body2">${t('la_more_lines')}<//>`} />`}
+          ${i === 0 ? html`
+            <${FormControlLabel} id="la-base-line" className="la-legend-line" data-line=${r.line.id}
+              data-shown=${base ? '1' : '0'} sx=${{ mr: 0 }}
+              control=${html`<${Checkbox} size="small" checked=${base} onChange=${toggleBase} sx=${{ py: .25 }} />`}
+              label=${html`<${Stack} direction="row" spacing=${1} alignItems="center" sx=${{ opacity: base ? 1 : .38 }}>
+                <${Box} sx=${{ width: 18, height: 3, bgcolor: r.line.color }} />
+                <${Typography} variant="body2">${r.line.id}<//><//>`} />` : html`
+            <${Stack} direction="row" spacing=${1} alignItems="center" className="la-legend-line"
+                      data-line=${r.line.id} data-shown=${shown(i) ? '1' : '0'}
+                      sx=${{ opacity: shown(i) ? 1 : .38, pl: 4 }}>
+              <${Box} sx=${{ width: 18, height: 3, bgcolor: r.line.color }} />
+              <${Typography} variant="body2">${r.line.id}<//>
             <//>`}
-          <${Stack} direction="row" spacing=${1} alignItems="center" className="la-legend-line"
-                    data-line=${r.line.id} data-shown=${i === 0 || others ? '1' : '0'}
-                    sx=${{ opacity: i === 0 || others ? 1 : .38 }}>
-            <${Box} sx=${{ width: 18, height: 3, bgcolor: r.line.color }} />
-            <${Typography} variant="body2">${r.line.id}<//>
-          <//><//>`)}
+          <//>`)}
       <//>
     <//>`;
 }
