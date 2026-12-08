@@ -3138,7 +3138,20 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
   const toggleOthers = () => { if (others && !base) setBase(true); setOthers(!others); };
   const rows = allRows.filter((r, i) => i === 0 ? base : others);
   const shown = i => i === 0 ? base : others;
-  const W = 1100, H = 430, L = 80, R = 150, T = 20, B = 140;
+  /* Ignat, 2026-12-08: "the graph details (text on the left and diagonal
+     below the graphs) are way too big!" The SVG scaled to its box, so the
+     labels grew with the window (13px at 1280, 15px at 1440) and the last stop
+     name was cut off. Now the viewBox IS the box: 1 unit = 1px, axis text a
+     fixed 12px like production's chart, and the bottom/right margins sized to
+     the 12px diagonal labels. */
+  const box = React.useRef(null);
+  const [W, setW] = useState(1100);
+  React.useEffect(() => {
+    const el = box.current; if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(600, Math.round(e.contentRect.width))));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  const H = 400, L = 64, R = 110, T = 12, B = 136;
   const pw = W - L - R, ph = H - T - B;
   const xs = i => L + (stops.length < 2 ? pw / 2 : pw * i / (stops.length - 1));
   const vals = rows.flatMap(r => r.points.map(p => p.v[q]));
@@ -3146,18 +3159,18 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
   const y = v => T + ph / 2 - (v / lim) * (ph / 2);
   return html`
     <${Box} sx=${{ display: 'flex', gap: 2 }}>
-      <${Box} sx=${{ position: 'relative', flex: 1 }}>
-        <svg viewBox=${`0 0 ${W} ${H}`} width="100%" id="la-overview-svg" onMouseLeave=${() => setHover(-1)}>
+      <${Box} ref=${box} sx=${{ position: 'relative', flex: 1, minWidth: 0 }}>
+        <svg viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} style=${{ display: 'block', overflow: 'visible' }} id="la-overview-svg" onMouseLeave=${() => setHover(-1)}>
           ${[-1, -.5, 0, .5, 1].map(f => html`<g key=${f}>
             <line x1=${L} x2=${W - R} y1=${y(lim * f)} y2=${y(lim * f)} stroke=${f === 0 ? '#9E9E9E' : '#EEE'} />
-            <text x=${L - 8} y=${y(lim * f)} text-anchor="end" dominant-baseline="middle" font-size="14" fill="rgba(0,0,0,0.6)">
+            <text x=${L - 8} y=${y(lim * f)} text-anchor="end" dominant-baseline="middle" font-size="12" fill="rgba(0,0,0,0.6)">
               ${laHms(Math.round(lim * f))}</text></g>`)}
           ${stops.map((s, i) => html`<g key=${s[0]}>
             <line x1=${xs(i)} x2=${xs(i)} y1=${T} y2=${T + ph} stroke=${hover === i ? '#757575' : '#F2F2F2'}
                   stroke-dasharray=${hover === i ? '4 3' : ''} />
-            <text transform=${`translate(${xs(i)},${T + ph + 14}) rotate(40)`} font-size="14" fill="rgba(0,0,0,0.75)">
+            <text transform=${`translate(${xs(i)},${T + ph + 12}) rotate(40)`} font-size="12" fill="rgba(0,0,0,0.75)">
               <tspan x="0" font-weight=${i === 0 || i === stops.length - 1 ? 700 : 400}>${s[0]}</tspan>
-              <tspan x="0" dy="16">${s[1]}</tspan></text>
+              <tspan x="0" dy="14">${s[1]}</tspan></text>
             <rect x=${xs(i) - pw / Math.max(1, stops.length - 1) / 2} y=${T} width=${pw / Math.max(1, stops.length - 1)} height=${ph}
                   fill="transparent" className="la-hover-col" data-i=${i} onMouseEnter=${() => setHover(i)} />
           </g>`)}
@@ -3166,7 +3179,7 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
             const d = pts.map((p, j) => `${j ? 'L' : 'M'}${xs(p.pos)},${y(p.v[q])}`).join(' ');
             return html`<g key=${r.line.id} className="la-series" data-line=${r.line.id}>
               <path d=${d} fill="none" stroke=${r.line.color} stroke-width="2" style=${{ pointerEvents: 'none' }} />
-              ${pts.map((p, j) => html`<circle key=${j} cx=${xs(p.pos)} cy=${y(p.v[q])} r="4" fill=${r.line.color}
+              ${pts.map((p, j) => html`<circle key=${j} cx=${xs(p.pos)} cy=${y(p.v[q])} r="3" fill=${r.line.color}
                 style=${{ pointerEvents: 'none' }} />`)}
             </g>`;
           })}
