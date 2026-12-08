@@ -3130,14 +3130,13 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
      all or show only base line." rows[0] is the base line and always stays.
      The scale, points and tooltip follow what is shown, as in the old chart. */
   /* Ignat, 2026-12-08: "No, there are 3 states: all, only base, only other
-     lines." Two legend toggles, base line and "Weitere Linien". Hiding the
-     only visible group brings the other back, so the chart is never empty. */
+     lines." Two legend checkboxes, base line and "Weitere Linien"; both off
+     is allowed and shows an empty chart (Ignat, same day). */
   const [base, setBase] = useState(true);
   const [others, setOthers] = useState(true);
-  const toggleBase = () => { if (base && !others) setOthers(true); setBase(!base); };
-  const toggleOthers = () => { if (others && !base) setBase(true); setOthers(!others); };
+  const toggleBase = () => setBase(v => !v);
+  const toggleOthers = () => setOthers(v => !v);
   const rows = allRows.filter((r, i) => i === 0 ? base : others);
-  const shown = i => i === 0 ? base : others;
   /* Ignat, 2026-12-08: "the graph details (text on the left and diagonal
      below the graphs) are way too big!" The SVG scaled to its box, so the
      labels grew with the window (13px at 1280, 15px at 1440) and the last stop
@@ -3201,27 +3200,25 @@ function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
             })}
           <//>`}
       <//>
-      <${Stack} spacing=${.75} id="la-legend" sx=${{ minWidth: 150, pt: 4 }}>
-        ${allRows.map((r, i) => html`<${React.Fragment} key=${r.line.id}>
-          ${/* Ignat, 2026-12-08: "I think we can have checkboxes to visually
-                explain." One for the base line, one for the whole group. */''}
-          ${i === 1 && html`
-            <${FormControlLabel} id="la-more-lines" data-shown=${others ? '1' : '0'} sx=${{ mt: 1, mr: 0 }}
-              control=${html`<${Checkbox} size="small" checked=${others} onChange=${toggleOthers} sx=${{ py: .25 }} />`}
-              label=${html`<${Typography} variant="body2">${t('la_more_lines')}<//>`} />`}
-          ${i === 0 ? html`
-            <${FormControlLabel} id="la-base-line" className="la-legend-line" data-line=${r.line.id}
-              data-shown=${base ? '1' : '0'} sx=${{ mr: 0 }}
-              control=${html`<${Checkbox} size="small" checked=${base} onChange=${toggleBase} sx=${{ py: .25 }} />`}
-              label=${html`<${Stack} direction="row" spacing=${1} alignItems="center" sx=${{ opacity: base ? 1 : .38 }}>
-                <${Box} sx=${{ width: 18, height: 3, bgcolor: r.line.color }} />
-                <${Typography} variant="body2">${r.line.id}<//><//>`} />` : html`
-            <${Stack} direction="row" spacing=${1} alignItems="center" className="la-legend-line"
-                      data-line=${r.line.id} data-shown=${shown(i) ? '1' : '0'}
-                      sx=${{ opacity: shown(i) ? 1 : .38, pl: 4 }}>
-              <${Box} sx=${{ width: 18, height: 3, bgcolor: r.line.color }} />
-              <${Typography} variant="body2">${r.line.id}<//>
-            <//>`}
+      ${/* Ignat, 2026-12-08: checkboxes, both groups the same structure —
+            a checkbox with a header, the lines below it. Both off is allowed
+            and leaves the chart empty. */''}
+      <${Stack} spacing=${.75} id="la-legend" sx=${{ minWidth: 170, pt: 4 }}>
+        ${[{ id: 'la-base-line', head: t('filter_base_line'), on: base, flip: toggleBase, rs: allRows.slice(0, 1) },
+           { id: 'la-more-lines', head: t('la_more_lines'), on: others, flip: toggleOthers, rs: allRows.slice(1) }]
+          .filter(g => g.rs.length).map((g, gi) => html`
+          <${Box} key=${g.id} className="la-legend-group" sx=${{ mt: gi ? 1 : 0 }}>
+            <${FormControlLabel} id=${g.id} data-shown=${g.on ? '1' : '0'} sx=${{ mr: 0 }}
+              control=${html`<${Checkbox} size="small" checked=${g.on} onChange=${g.flip} sx=${{ py: .25 }} />`}
+              label=${html`<${Typography} variant="body2" sx=${{ fontWeight: 500 }}>${g.head}<//>`} />
+            <${Stack} spacing=${.75} sx=${{ pl: 4, mt: .25 }}>
+              ${g.rs.map(r => html`
+                <${Stack} key=${r.line.id} direction="row" spacing=${1} alignItems="center" className="la-legend-line"
+                          data-line=${r.line.id} data-shown=${g.on ? '1' : '0'} sx=${{ opacity: g.on ? 1 : .38 }}>
+                  <${Box} sx=${{ width: 18, height: 3, bgcolor: r.line.color }} />
+                  <${Typography} variant="body2">${r.line.id}<//>
+                <//>`)}
+            <//>
           <//>`)}
       <//>
     <//>`;
