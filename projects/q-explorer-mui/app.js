@@ -3121,9 +3121,16 @@ function LaSelect({ id, label, value, onChange, options, minWidth = 200, disable
   return tip ? html`<${Tooltip} title=${tip}><span>${field}</span><//>` : field;
 }
 
-function LaOverviewChart({ stops, rows, q, kinds }) {
+function LaOverviewChart({ stops, rows: allRows, q, kinds }) {
   const { t } = useT();
   const [hover, setHover] = useState(-1);
+  /* Mirjam Birrer (ETC), 2026-12-07, via Ignat 2026-12-08: "It must be possible
+     to select, deselect the other lines... In the old system you can select /
+     deselect by clicking on 'Weitere Linien'. So only two possibilities, show
+     all or show only base line." rows[0] is the base line and always stays.
+     The scale, points and tooltip follow what is shown, as in the old chart. */
+  const [others, setOthers] = useState(true);
+  const rows = others ? allRows : allRows.slice(0, 1);
   const W = 1100, H = 430, L = 80, R = 150, T = 20, B = 140;
   const pw = W - L - R, ph = H - T - B;
   const xs = i => L + (stops.length < 2 ? pw / 2 : pw * i / (stops.length - 1));
@@ -3174,9 +3181,19 @@ function LaOverviewChart({ stops, rows, q, kinds }) {
           <//>`}
       <//>
       <${Stack} spacing=${.75} id="la-legend" sx=${{ minWidth: 150, pt: 4 }}>
-        ${rows.map((r, i) => html`<${React.Fragment} key=${r.line.id}>
-          ${i === 1 && html`<${Typography} variant="body2" color="text.secondary" sx=${{ pt: 1 }}>${t('la_more_lines')}<//>`}
-          <${Stack} direction="row" spacing=${1} alignItems="center">
+        ${allRows.map((r, i) => html`<${React.Fragment} key=${r.line.id}>
+          ${i === 1 && html`
+            <${Tooltip} title=${t(others ? 'la_hide_others' : 'la_show_others')} placement="left">
+              <${M.ButtonBase} id="la-more-lines" aria-pressed=${others} onClick=${() => setOthers(v => !v)}
+                sx=${{ justifyContent: 'flex-start', gap: .5, mt: 1, ml: -.5, px: .5, borderRadius: 1,
+                       color: 'text.secondary', '&:hover': { bgcolor: 'action.hover', color: 'text.primary' } }}>
+                <${Icon} sx=${{ fontSize: 18 }}>${others ? 'visibility' : 'visibility_off'}<//>
+                <${Typography} variant="body2">${t('la_more_lines')}<//>
+              <//>
+            <//>`}
+          <${Stack} direction="row" spacing=${1} alignItems="center" className="la-legend-line"
+                    data-line=${r.line.id} data-shown=${i === 0 || others ? '1' : '0'}
+                    sx=${{ opacity: i === 0 || others ? 1 : .38 }}>
             <${Box} sx=${{ width: 18, height: 3, bgcolor: r.line.color }} />
             <${Typography} variant="body2">${r.line.id}<//>
           <//><//>`)}
