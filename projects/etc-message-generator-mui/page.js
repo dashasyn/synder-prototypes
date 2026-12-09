@@ -262,9 +262,7 @@ function MsgRow({ r, copying, n }) {
     <//>
     <${TableCell} align="right" sx=${{ whiteSpace: 'nowrap', width: 180 }}>
       ${ro || copying ? null : html`
-        <${Tooltip} title=${n < 2 ? L2('Keine andere Meldung zum Kopieren', 'No other message to copy to') : L2('Text kopieren nach …', 'Copy text to …')}>
-          <span><${IconButton} className="act-copy" aria-label=${L2('Kopieren', 'Copy')} disabled=${n < 2} onClick=${() => startCopy(r.id)}>
-            <${Icon} sx=${{ fontSize: 22 }}>content_copy<//><//></span><//>
+        ${/* Ignat, 2026-12-09: copying exists only for planned events — it moved to etc-planned-event-mui */ ''}
         <${Tooltip} title=${r.paused ? L2('Fortsetzen', 'Resume') : L2('Pausieren', 'Pause')}>
           <${IconButton} className="act-pause" aria-label=${r.paused ? L2('Fortsetzen', 'Resume') : L2('Pausieren', 'Pause')} onClick=${() => pauseRow(r.id)}>
             <${Icon} sx=${{ fontSize: 22 }}>${r.paused ? 'play_circle_outline' : 'pause_circle_outline'}<//><//><//>

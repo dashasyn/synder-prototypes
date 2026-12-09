@@ -63,18 +63,23 @@ const S = {
 let rerender = () => {};
 let toast = () => {};
 let askConfirm = (msg, onYes, yes) => {};
-let afterSave = () => {};   // page.js: write the saved message back into its row
+let afterSave = () => {};
+/* Ignat, 2026-12-09: the same sheet also serves the planned-event page (etc-planned-event-mui),
+   single and bulk. That page sets these; the unplanned page leaves them alone. */
+const SH = { meta: null, title: null, stations: true, bottom: 48, tpl: null, prompt: null, bulkN: 0, bulkKeep: () => false, bulkNote: '' };   // page.js: write the saved message back into its row
 
 const t = k => (I18N[k] || {})[S.ui] || k;
 const audioKey = () => [S.msg.de.text, S.msg.en.text, S.source === 'empathetic' ? S.voice : ''].join(' ');
 
 function defaultDaisy() {
+  if (SH.tpl) return SH.tpl.daisy(S.tpl);
   return S.typ === 'erst'
     ? '{U2}: Kein Halt {Stadtmitte} aufgrund {Störung}. Weitere Informationen folgen in Kürze. ***'
     : '{U2}: Kein Halt {Stadtmitte} aufgrund {Notarzteinsatz}. Bitte {Buslinie M41} nutzen. ***';
 }
 // the vanilla read von/bis out of the station <select>s; here they are state
 function defaultPrompt() {
+  if (SH.prompt) return SH.prompt();
   const von = S.von, bis = S.bis, de = S.ui === 'de';
   const grund = S.typ === 'erst'
     ? (de ? 'Störung (Details noch offen)' : 'disruption (details still open)')
@@ -87,8 +92,9 @@ function defaultPrompt() {
   return p.join('. ') + '.';
 }
 
+const stdPair = () => SH.tpl ? SH.tpl.pair(S.tpl) : TEXTS[S.typ].standard;
 function loadStandard() {
-  const base = TEXTS[S.typ].standard;
+  const base = stdPair();
   ['de', 'en'].forEach(l => { S.msg[l].text = base[l]; S.msg[l].state = 'standard'; S.msg[l].variant = null; });
   S.variant = -1; S.srcName = '';
   S.enOutdated = false; S.pairOff = false; S.zusatzTranslated = true;
@@ -179,7 +185,7 @@ function translateDe() {
   }, 900);
 }
 const changedFromStandard = () => S.source === 'standard'
-  && ['de', 'en'].some(l => S.msg[l].text !== TEXTS[S.typ].standard[l]);
+  && ['de', 'en'].some(l => S.msg[l].text !== stdPair()[l]);
 function restoreStandard() {
   askConfirm(t('rsWarn'), () => { loadStandard(); S.emptyErr = null; S.dirty = true; rerender(); }, t('rsYes'));
 }
@@ -296,9 +302,12 @@ function saveWarnings() {
    The only stop: an ELA field emptied by hand. */
 function save() {
   if (S.saving) return;
-  const empty = ['de', 'en'].filter(l => !(S.msg[l].text || '').trim());
+  // bulk with different texts: both ELA boxes left empty = keep every message's own text
+  const keep = SH.bulkKeep();
+  const empty = keep ? [] : ['de', 'en'].filter(l => !(S.msg[l].text || '').trim());
   S.emptyErr = empty;
   if (empty.length) { rerender(); return; }
+  if (keep) { afterSave(); toast(t('saved')); rerender(); return; }
   const done = () => {
     S.saving = false;
     const w = saveWarnings();
@@ -343,6 +352,7 @@ function toggleTyp() {
   else ['de', 'en'].forEach(l => { if (S.msg[l].text) S.msg[l].state = 'eventChanged'; });
   rerender();
 }
+function prepS() { if (!S.daisyCustom) S.daisy = defaultDaisy(); S.prompt = defaultPrompt(); }
 function toggleFail() { S.failMode = !S.failMode; rerender(); }
 function resetAll() {
   stopPlay();
@@ -449,7 +459,7 @@ function Sheet() {
      "Approaching" are captured from that screenshot; the DE strings and the dates
      are proposed sample data. Line and reason are no longer listed here. */
   const L = (de, en) => S.ui === 'de' ? de : en;
-  const meta = [[L('Ortspunkt', 'Location'), L('Einfahrt', 'Approaching')], [t('typ'), t(S.typ)],
+  const meta = SH.meta ? SH.meta() : [[L('Ortspunkt', 'Location'), L('Einfahrt', 'Approaching')], [t('typ'), t(S.typ)],
                 [t('stationen'), code(S.von) + ' - ' + code(S.bis)],
                 [L('Datum von', 'Date from'), '29.09.2026'], [L('Datum bis', 'Date to'), '06.10.2026']];
   const over = S.daisy.length > 160;
@@ -458,11 +468,11 @@ function Sheet() {
 
   return html`
     <${Drawer} variant="temporary" anchor="right" id="sheet" open=${!!PG.open} onClose=${requestClose}
-      PaperProps=${{ sx: { width: '66vw', minWidth: 660, maxWidth: 1000, top: 0, bottom: 48, height: 'auto',
+      PaperProps=${{ sx: { width: '66vw', minWidth: 660, maxWidth: 1000, top: 0, bottom: SH.bottom, height: 'auto',
                            boxShadow: 8, borderLeft: 'none', display: 'flex', flexDirection: 'column', overflow: 'hidden' } }}>
       <${Box} id="sheetBody" sx=${{ flex: 1, overflowY: 'auto', px: 3.5, pt: 2.75, pb: 3 }}>
         <${Box} sx=${{ display: 'flex', alignItems: 'flex-start', gap: 2, mb: 1.5 }}>
-          <${Typography} id="tTitle" sx=${{ fontSize: 21, fontWeight: 400 }}>${t('title')}<//>
+          <${Typography} id="tTitle" sx=${{ fontSize: 21, fontWeight: 400 }}>${SH.title ? SH.title() : t('title')}<//>
           <${Box} sx=${{ flex: 1 }} />
           ${/* Ignat, 2026-12-05: no ✕ and no DE/EN switch in the sheet — ABBRECHEN closes it, the demo bar switches the language */ ''}
         <//>
@@ -502,6 +512,14 @@ function Sheet() {
             <//>`)}
         <//>
         ${/* no per-source description, no "Meldungen" header, no Zusätzliche-Angaben hint (Ignat, 2026-09-29) */ ''}
+
+        ${S.source === 'standard' && SH.tpl ? html`
+          <${Box} id="blkTemplate" sx=${{ mt: 2, maxWidth: 360 }}>
+            <${Pick} id="tpl" label=${S.ui === 'de' ? 'Vorlage' : 'Template'} value=${S.tpl || ''}
+              onChange=${v => { S.tpl = v; S.daisyCustom = false; if (v) { loadStandard(); S.daisy = defaultDaisy(); } S.dirty = true; rerender(); }}
+              options=${SH.tpl.list.map(v => ({ value: v, label: v }))} />
+          <//>` : null}
+        ${SH.bulkNote ? html`<${Box} id="bulkNote" sx=${{ mt: 1.5 }}><${StateLine} cls="" icon="dot">${SH.bulkNote}<//><//>` : null}
 
         ${S.source === 'empathetic' ? html`
           <${Box} id="blkEmpathetic">
@@ -572,14 +590,14 @@ function Sheet() {
         <${AudioRow} />
 
         ${/* ── Stationen ── */ ''}
-        <${SecTitle} id="tStations">${t('stations')}<//>
+        ${SH.stations ? html`<${SecTitle} id="tStations">${t('stations')}<//>
         <${SubTitle} id="tPlanned" sx=${{ mt: 0 }}>${t('planned')}<//>
         <${Stack} direction="row" spacing=${2}>
           <${Pick} id="stVon" label=${t('von')} value=${S.von} onChange=${v => { S.von = v; rerender(); }}
             options=${STATIONS_VON.map(v => ({ value: v, label: v }))} />
           <${Pick} id="stBis" label=${t('bis')} value=${S.bis} onChange=${v => { S.bis = v; rerender(); }}
             options=${STATIONS_BIS.map(v => ({ value: v, label: v }))} />
-        <//>
+        <//>` : null}
       <//>
 
       ${/* only the body scrolls — the decision and its consequences are never scrolled apart */ ''}
@@ -594,7 +612,7 @@ function Sheet() {
         <${Stack} direction="row" spacing=${1} sx=${{ flexShrink: 0 }}>
           <${Button} id="btnCancel" onClick=${requestClose}>${t('cancel')}<//>
           <${Button} variant="contained" id="btnSave" onClick=${save} disabled=${!!S.saving}
-            startIcon=${S.saving ? html`<${M.CircularProgress} id="saveSpin" size=${16} color="inherit" />` : null}>${S.saving ? t('savingAudio') : t('save')}<//>
+            startIcon=${S.saving ? html`<${M.CircularProgress} id="saveSpin" size=${16} color="inherit" />` : null}>${S.saving ? t('savingAudio') + (SH.bulkN > 1 ? ' ' + Math.min(SH.bulkN, Math.max(1, Math.ceil((S.audio.pct || 0) / 100 * SH.bulkN))) + ' / ' + SH.bulkN : '') : t('save')}<//>
         <//>
       <//>
     <//>`;
@@ -630,8 +648,7 @@ function Root() {
 
   // what the vanilla's render() did to S before drawing
   document.documentElement.lang = S.ui;
-  if (!S.daisyCustom) S.daisy = defaultDaisy();
-  S.prompt = defaultPrompt();
+  prepS();
 
   return html`
     <${ThemeProvider} theme=${theme}>
