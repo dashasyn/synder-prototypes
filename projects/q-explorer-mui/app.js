@@ -696,33 +696,171 @@ function ScheduledReports({ go }) {
 const dayOrdinal = (n, lang) => (lang === 'de' ? n + '.' : ORDINAL_EN(n));
 
 /**
- * Dates, with a short month name.
+ * Dates: dd.mm.yyyy everywhere.
  *
- * Ignat, 2026-09-22: "Update all dates and dates periods to use short month
- * name. 1 Aug 2026 - it is easier to understand." The data carries dd.mm.yyyy
- * and ranges as dd.mm–dd.mm.yyyy, so this is a render-time formatter — the
- * extracted values stay exactly as the vanilla wrote them, and re-running the
- * extractor cannot undo the decision.
- *
- * Month names come from the extracted MONTH_NAMES; the first three characters
- * are the correct abbreviation in both languages (März→Mär, Oktober→Okt,
- * September→Sep), so there is no second list to keep in step.
+ * Mirjam Birrer (ETC), 2026-12-09: "We would like dates to be shown in the
+ * format dd.mm.yyyy everywhere. At the moment, it varies." Ignat agreed the
+ * same day ("if they prefer numbers we will make numbers"), reversing his
+ * 2026-09-22 short-month-name decision ("1 Aug 2026"). Every date on screen
+ * goes through these two, so this is the one place the format lives.
  */
+const pad2 = n => String(n).padStart(2, '0');
 const shortMonth = (m, lang) =>
   ((MONTH_NAMES[lang] || MONTH_NAMES.en)[m - 1] || '').slice(0, 3);
 
-/** "25.05.2026" → "25 May 2026"; leaves anything it does not recognise alone. */
+/** "5.5.2026" / "2026-05-05" → "05.05.2026"; leaves anything it does not recognise alone. */
 const fmtDate = (v, lang) => {
-  const m = String(v).match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(.*)$/);
-  return m ? `${+m[1]} ${shortMonth(+m[2], lang)} ${m[3]}${m[4] || ''}` : v;
+  const s = String(v);
+  const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})(.*)$/);
+  if (iso) return `${iso[3]}.${iso[2]}.${iso[1]}${iso[4] || ''}`;
+  const m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})(.*)$/);
+  return m ? `${pad2(m[1])}.${pad2(m[2])}.${m[3]}${m[4] || ''}` : v;
 };
 
-/** "19.05–25.05.2026" → "19 May – 25 May 2026". Falls through to fmtDate. */
+/** "19.05–25.05.2026" → "19.05.2026 – 25.05.2026". Falls through to fmtDate. */
 const fmtPeriod = (v, lang) => {
   const r = String(v).match(/^(\d{1,2})\.(\d{1,2})\s*[–-]\s*(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
-  if (r) return `${+r[1]} ${shortMonth(+r[2], lang)} – ${+r[3]} ${shortMonth(+r[4], lang)} ${r[5]}`;
+  if (r) return `${pad2(r[1])}.${pad2(r[2])}.${r[5]} – ${pad2(r[3])}.${pad2(r[4])}.${r[5]}`;
   return fmtDate(v, lang);
 };
+
+/* ── Sorting and filtering in table headers ────────────────────────────
+   Mirjam Birrer (ETC), 2026-12-09: "In the old system, it was possible to
+   sort the columns. Is that possible to implement in all evaluations? ...
+   it would also be great to have a filter and sorting possibility directly
+   in header." Ignat: use the per-column filter the raw-data table already
+   has. So: every column header sorts (ascending → descending → off, off =
+   production's order) and a second header row holds one text filter per
+   column, matching what the cell shows, as on the raw-data page.
+   Tree tables (Gesamt › level 1 › 2 › 3): sorting reorders rows inside each
+   level, the tree stays whole; a filter keeps a row when it or something
+   below it matches, and opens the tree so the match is visible. Gesamt
+   always stays on top. */
+const WEEKDAYS_DE = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+const sortVal = v => {
+  if (v === null || v === undefined || v === '') return null;
+  if (typeof v === 'number') return isNaN(v) ? null : v;
+  const s = String(v).trim();
+  let m = s.match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})/);
+  if (m) return +m[3] * 10000 + +m[2] * 100 + +m[1];
+  m = s.match(/^KW\s*(\d+)$/i); if (m) return +m[1];
+  const wd = WEEKDAYS_DE.indexOf(s); if (wd >= 0) return wd;
+  for (const l of ['de', 'en']) { const i = (MONTH_NAMES[l] || []).indexOf(s); if (i >= 0) return i; }
+  m = s.match(/^(-)?(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+  if (m) return (m[1] ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60 + +(m[4] || 0));
+  if (/^-?[\d.'’]+(,\d+)?\s*%?$/.test(s)) return parseFloat(s.replace(/[.'’%\s]/g, '').replace(',', '.'));
+  return s.toLowerCase();
+};
+const cmpVals = (a, b) => {
+  const x = sortVal(a), y = sortVal(b);
+  if (x === null) return y === null ? 0 : 1;
+  if (y === null) return -1;
+  if (typeof x === 'number' && typeof y === 'number') return x - y;
+  return String(x).localeCompare(String(y), 'de', { numeric: true });
+};
+function useTableTools() {
+  const [sort, setSort] = useState({ col: null, dir: 'asc' });
+  const [filters, setFilters] = useState({});
+  const onSort = c => setSort(s => s.col !== c ? { col: c, dir: 'asc' }
+    : s.dir === 'asc' ? { col: c, dir: 'desc' } : { col: null, dir: 'asc' });
+  const setFilter = (c, v) => setFilters(f => ({ ...f, [c]: v }));
+  const active = Object.entries(filters).filter(([, v]) => v && v.trim());
+  return { sort, onSort, filters, setFilter, active, filtering: active.length > 0 };
+}
+const rowMatches = (cols, tools, item) => tools.active.every(([c, q]) =>
+  String(cols[c].text(item) ?? '').toLowerCase().includes(q.trim().toLowerCase()));
+const sortRows = (list, cols, tools) => {
+  const { col, dir } = tools.sort;
+  if (col === null || !cols[col]) return list;
+  // empty values (—, N/A) stay at the bottom in both directions
+  const has = x => sortVal(cols[col].get(x)) !== null;
+  return [...list.filter(has).sort((a, b) => cmpVals(cols[col].get(a), cols[col].get(b)) * (dir === 'asc' ? 1 : -1)),
+          ...list.filter(x => !has(x))];
+};
+const tableRows = (list, cols, tools) => sortRows(list.filter(r => rowMatches(cols, tools, r)), cols, tools);
+/** a tree node with its kids filtered and sorted; the root itself is always kept */
+function shapeTree(node, kidsKey, cols, tools, isRoot = true) {
+  const all = node[kidsKey] || [];
+  const kept = all.map(k => shapeTree(k, kidsKey, cols, tools, false)).filter(k => k._keep);
+  const self = !tools.filtering || rowMatches(cols, tools, node);
+  const loose = { ...tools, active: [], filtering: false };
+  const use = tools.filtering && self && !kept.length
+    ? all.map(k => shapeTree(k, kidsKey, cols, loose, false)) : kept;
+  return { ...node, [kidsKey]: sortRows(use, cols, tools), _keep: isRoot || self || kept.length > 0 };
+}
+/** a sortable header cell */
+function SortCell({ i, tools, align, sx, children, id }) {
+  const on = tools.sort.col === i;
+  return html`<${TableCell} align=${align} sx=${sx} id=${id} sortDirection=${on ? tools.sort.dir : false}>
+    <${M.TableSortLabel} active=${on} direction=${on ? tools.sort.dir : 'asc'} className="col-sort"
+      data-col=${i} onClick=${() => tools.onSort(i)}>${children}<//>
+  <//>`;
+}
+/** the filter row under the header, the raw-data table's pattern */
+function FilterHeadRow({ cols, tools, lead = 0, trail = 0, labels, idPrefix }) {
+  return html`<${TableRow} className="col-filter-row">
+    ${Array.from({ length: lead }, (_, k) => html`<${TableCell} key=${'l' + k} sx=${{ py: .5 }} />`)}
+    ${cols.map((c, i) => html`<${TableCell} key=${i} sx=${{ py: .5, ...(c.sx || {}) }}>
+      <${TextField} variant="standard" size="small" fullWidth placeholder="…"
+        id=${idPrefix + '-f-' + i} value=${tools.filters[i] || ''}
+        inputProps=${{ 'aria-label': labels ? labels[i] : String(i), className: 'col-filter' }}
+        onChange=${e => tools.setFilter(i, e.target.value)} sx=${{ minWidth: 60 }} />
+    <//>`)}
+    ${Array.from({ length: trail }, (_, k) => html`<${TableCell} key=${'t' + k} sx=${{ py: .5 }} />`)}
+  <//>`;
+}
+/* Betriebstag in the mock records is a weekday (Mo…So); production shows
+   the operating DAY. Relabelled to the dates of the evaluation's own period. */
+const periodStart = row => {
+  const src = (row && (row.von || row.period)) || '';
+  const m = String(src).match(/^(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?/);
+  const y = (String(src).match(/(\d{4})$/) || [])[1];
+  return m ? new Date(+(m[3] || y || 2026), +m[2] - 1, +m[1]) : new Date(2026, 4, 19);
+};
+const dayDate = (row, wd) => {
+  const i = WEEKDAYS_DE.indexOf(wd);
+  if (i < 0) return wd;
+  const d = periodStart(row); d.setDate(d.getDate() + i);
+  return `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`;
+};
+const TIME_DIMS = new Set(['betriebstag', 'monat', 'kw']);
+
+/* Mirjam, 2026-12-09: "Would it be possible to display charts with a time
+   dimension (Betriebstag, Monat, KW) as line charts?" Ignat: okay. One line
+   per series, time along the bottom in its own order. */
+function LineChart({ cats, series, format, max, id = 'line-chart-svg' }) {
+  const rot = cats.length > 8;
+  const W = 900, L = 70, R = rot ? 30 : 50, T = 16, B = rot ? 84 : 36, H = 300 + B;
+  const pw = W - L - R, ph = H - T - B;
+  const all = series.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
+  const lo0 = all.length ? Math.min(...all) : 0, hi0 = all.length ? Math.max(...all) : 1;
+  // round the scale to a readable step (1, 2, 2.5, 5 × 10ⁿ), four bands
+  const raw = Math.max((max || hi0) - (max ? 0 : lo0), 1e-6) / 4;
+  const mag = 10 ** Math.floor(Math.log10(raw));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= raw);
+  const bottom = max ? 0 : Math.max(0, Math.floor(lo0 / step) * step);
+  const top = max || Math.max(bottom + step, Math.ceil(hi0 / step) * step);
+  const x = i => L + (cats.length < 2 ? pw / 2 : pw * i / (cats.length - 1));
+  const y = v => T + ph - ((v - bottom) / ((top - bottom) || 1)) * ph;
+  return html`
+    <svg viewBox=${`0 0 ${W} ${H}`} width="100%" id=${id} className="line-chart" role="img">
+      ${Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, k) => bottom + k * step).map(v => html`<g key=${v}>
+        <line x1=${L} x2=${W - R} y1=${y(v)} y2=${y(v)} stroke="#E7E7E7" />
+        <text x=${L - 8} y=${y(v)} text-anchor="end" dominant-baseline="middle" font-size="12"
+              fill="rgba(0,0,0,0.6)">${format(v)}</text></g>`)}
+      ${cats.map((c, i) => html`<text key=${i} font-size="12" fill="rgba(0,0,0,0.75)"
+          text-anchor=${rot ? 'start' : 'middle'}
+          transform=${rot ? `translate(${x(i)},${T + ph + 14}) rotate(40)` : `translate(${x(i)},${T + ph + 20})`}>${c}</text>`)}
+      ${series.map(s => {
+        const pts = s.values.map((v, i) => v === null || v === undefined ? null : [x(i), y(v), v, i]).filter(Boolean);
+        return html`<g key=${s.name} className="line-series" data-series=${s.name}>
+          <path d=${pts.map((p, j) => `${j ? 'L' : 'M'}${p[0]},${p[1]}`).join(' ')} fill="none" stroke=${s.color} stroke-width="2" />
+          ${pts.map(p => html`<circle key=${p[3]} cx=${p[0]} cy=${p[1]} r="3.5" fill=${s.color} className="line-point">
+            <title>${cats[p[3]]} · ${s.name}: ${format(p[2])}</title></circle>`)}
+        </g>`;
+      })}
+    </svg>`;
+}
 
 /** yyyy-mm-dd (what <input type=date> gives) → dd.mm.yyyy, as the vanilla shows it. */
 const fmtSwiss = v => {
@@ -1465,8 +1603,9 @@ function KpiRow({ cards }) {
     <//>`;
 }
 
-function PunctRow({ node, depth, t, onChart, onRaw, open0 }) {
-  const [open, setOpen] = useState(!!open0);
+function PunctRow({ node, depth, t, onChart, onRaw, open0, forceOpen }) {
+  const [own, setOpen] = useState(!!open0);
+  const open = own || !!forceOpen;
   const kids = node.children || [];
   return html`
     <${React.Fragment}>
@@ -1496,7 +1635,7 @@ function PunctRow({ node, depth, t, onChart, onRaw, open0 }) {
         <//>
       <//>
       ${open && kids.map((k, i) =>
-        html`<${PunctRow} key=${k.label + i} node=${k} depth=${depth + 1} t=${t}
+        html`<${PunctRow} key=${k.label + i} node=${k} depth=${depth + 1} t=${t} forceOpen=${forceOpen}
                onChart=${onChart} onRaw=${onRaw} />`)}
     <//>`;
 }
@@ -1520,8 +1659,18 @@ function ReportPunctuality({ go, row }) {
   // the scale must be set BEFORE anything reads a record — the rows are getters
   const tree = useMemo(() => {
     applyPunctScale(row);
-    return punctBuildTree(PUNCT_RECORDS, active.length ? active : ['linienbuendel']);
+    const days = n => ({ ...n, label: n.dim === 'betriebstag' ? dayDate(row, n.label) : n.label,
+                         children: (n.children || []).map(days) });
+    return punctBuildTree(PUNCT_RECORDS, active.length ? active : ['linienbuendel']).map(days);
   }, [dims.join('|'), row && row.name]);
+  const tools = useTableTools();
+  const PCOLS = [
+    { key: 'rpt_col_name', get: n => n.label, text: n => n.label },
+    ...['soll', 'ist', 'punkt', 'delta'].map(k => ({ key: 'punct_col_' + k, get: n => n.agg[k], text: n => fmtInt(n.agg[k]), align: 'right' })),
+    { key: 'punct_col_wert', get: n => n.agg.wert, text: n => fmtPct(n.agg.wert), align: 'right' },
+  ];
+  const shaped = useMemo(() => shapeTree({ label: '', agg: {}, children: tree }, 'children', PCOLS, tools).children,
+    [tree, tools.sort, tools.filters]);
   /* renderPunctReport(): the Gesamt row is PUNCT_DATA.gesamt through scl()/
      sclPunkt() — "the whole network, not the sum of the rows below it", as the
      vanilla's own comment puts it. I had been using punctAggregate over the
@@ -1579,22 +1728,19 @@ function ReportPunctuality({ go, row }) {
           <${Table} id="punct-table">
             <${TableHead}>
               <${TableRow}>
-                <${TableCell}>${t('rpt_col_name')}<//>
-                <${TableCell} align="right">${t('punct_col_soll')}<//>
-                <${TableCell} align="right">${t('punct_col_ist')}<//>
-                <${TableCell} align="right">${t('punct_col_punkt')}<//>
-                <${TableCell} align="right">${t('punct_col_delta')}<//>
-                <${TableCell} align="right">${t('punct_col_wert')}<//>
+                ${PCOLS.map((c, i) => html`<${SortCell} key=${c.key} i=${i} tools=${tools} align=${c.align}>${t(c.key)}<//>`)}
                 <${TableCell} align="right">${t('col_actions')}<//>
               <//>
+              <${FilterHeadRow} cols=${PCOLS} tools=${tools} trail=${1} idPrefix="punct" labels=${PCOLS.map(c => t(c.key))} />
             <//>
             <${TableBody}>
               ${/* Gesamt is the tree's open root, the network-wide figure, as
                     production draws it */''}
-              <${PunctRow} open0 depth=${0} t=${t}
-                node=${{ label: t('rpt_gesamt'), agg: total, children: tree }}
+              <${PunctRow} open0 depth=${0} t=${t} forceOpen=${tools.filtering}
+                node=${{ label: t('rpt_gesamt'), agg: total, children: shaped }}
                 onChart=${node => link(go, 'chart', row, () => ({ chart: {
                   title: node.label, backLabel: t('type_punctuality'),
+                  line: !!(node.children && node.children[0] && TIME_DIMS.has(node.children[0].dim)),
                   hot: node.dim ? [t(PUNCT_DIM_LABELS[node.dim] || node.dim), node.label] : null,
                   format: v => v.toFixed(2).replace('.', ',') + '%',
                   items: (node.children && node.children.length ? node.children : [node])
@@ -1675,8 +1821,9 @@ const connRows = node => {
   });
 };
 
-function ConnRow({ node, depth, t, val, adj, onChart, onRows, open0 }) {
-  const [open, setOpen] = useState(!!open0);
+function ConnRow({ node, depth, t, val, adj, onChart, onRows, open0, forceOpen }) {
+  const [own, setOpen] = useState(!!open0);
+  const open = own || !!forceOpen;
   const kids = node.kids || [];
   const v = adj(node.v);
   return html`
@@ -1698,7 +1845,7 @@ function ConnRow({ node, depth, t, val, adj, onChart, onRows, open0 }) {
         <//>
       <//>
       ${open && kids.map((k, i) => html`<${ConnRow} key=${k.label + i} node=${k} depth=${depth + 1} t=${t}
-        val=${val} adj=${adj} onChart=${onChart} onRows=${onRows} />`)}
+        val=${val} adj=${adj} onChart=${onChart} onRows=${onRows} forceOpen=${forceOpen} />`)}
     <//>`;
 }
 
@@ -1708,9 +1855,20 @@ function ReportConnection({ go, row }) {
   const [reduce, setReduce] = useSticky(rk(row, 'reduce'), false);
   const [strict, setStrict] = useSticky(rk(row, 'strict'), false);
   const active = dims.filter(Boolean);
-  const kids = useMemo(() => connTree(RPT_RECORDS, active.length ? active : ['haltestelle_abb']), [dims.join('|')]);
-  const root = { label: t('rpt_gesamt'), path: [], recs: RPT_RECORDS, v: RPT_DATA.gesamt, kids };
+  const kids = useMemo(() => {
+    const days = n => ({ ...n, label: n.path[n.path.length - 1][0] === 'betriebstag' ? dayDate(row, n.label) : n.label,
+                         kids: n.kids.map(days) });
+    return connTree(RPT_RECORDS, active.length ? active : ['haltestelle_abb']).map(days);
+  }, [dims.join('|'), row && row.name]);
   const adj = v => connAdjust(v, reduce, strict);
+  const tools = useTableTools();
+  const pctTxt = x => x === null || x === undefined ? 'N/A' : x.toFixed(2).replace('.', ',') + '%';
+  const CCOLS = [{ get: n => n.label, text: n => n.label },
+    ...CONN_COLS.map((k, i) => ({ get: n => adj(n.v)[i], text: n => pctTxt(adj(n.v)[i]), align: 'right',
+                                   sx: { bgcolor: CONN_TINT[i < 4 ? 0 : 1] } }))];
+  const shaped = useMemo(() => shapeTree({ label: '', path: [], v: [], kids }, 'kids', CCOLS, tools).kids,
+    [kids, tools.sort, tools.filters, reduce, strict]);
+  const root = { label: t('rpt_gesamt'), path: [], recs: RPT_RECORDS, v: RPT_DATA.gesamt, kids: shaped };
   const setLevel = (i, v) => setDims(d => { const n = [...d]; n[i] = v; for (let j = i + 1; j < 3; j++) n[j] = ''; return n; });
   const val = v => v === null || v === undefined
     ? html`<${Typography} variant="body2" component="span" color="text.secondary">N/A<//>`
@@ -1754,13 +1912,16 @@ function ReportConnection({ go, row }) {
         <${TableContainer} component=${Paper} variant="outlined" sx=${{ borderColor: '#E7E7E7' }}>
           <${Table} id="rpt-table">
             <${TableHead}><${TableRow}>
-              <${TableCell}>${t(RPT_DIM_LABELS[active[0] || 'haltestelle_abb'])}<//>
-              ${CONN_COLS.map((k, i) => html`<${TableCell} key=${i} align="right" sx=${{ bgcolor: CONN_TINT[i < 4 ? 0 : 1] }}>
+              <${SortCell} i=${0} tools=${tools}>${t(RPT_DIM_LABELS[active[0] || 'haltestelle_abb'])}<//>
+              ${CONN_COLS.map((k, i) => html`<${SortCell} key=${i} i=${i + 1} tools=${tools} align="right" sx=${{ bgcolor: CONN_TINT[i < 4 ? 0 : 1] }}>
                 ${t(i < 4 ? 'rpt_col_apcq' : 'rpt_col_punct_zub')} ${t(k)}<//>`)}
               <${TableCell} align="right">${t('col_actions')}<//>
-            <//><//>
+            <//>
+            <${FilterHeadRow} cols=${CCOLS} tools=${tools} trail=${1} idPrefix="rpt"
+              labels=${[t(RPT_DIM_LABELS[active[0] || 'haltestelle_abb']), ...CONN_COLS.map(k => t(k))]} />
+            <//>
             <${TableBody}>
-              <${ConnRow} node=${root} depth=${0} t=${t} val=${val} adj=${adj} open0
+              <${ConnRow} node=${root} depth=${0} t=${t} val=${val} adj=${adj} open0 forceOpen=${tools.filtering}
                 onChart=${node => link(go, 'conn-chart', row, () => ({ node, reduce, strict }))}
                 onRows=${node => link(go, 'conn-rows', row, () => ({ node, reduce }))} />
             <//>
@@ -1779,6 +1940,9 @@ function ConnChart({ go, row, node, reduce, strict }) {
   const gw = plotW / kids.length, bw = Math.min(22, gw / 5);
   const pct = n => n.toFixed(2).replace('.', lang === 'de' ? ',' : '.') + '%';
   const sub = node.path.length ? node.path.map(x => x[1]).join(', ') : t('rpt_gesamt');
+  const kd = kids[0] && kids[0].path && kids[0].path.length > node.path.length ? kids[0].path[kids[0].path.length - 1][0] : '';
+  const isLine = TIME_DIMS.has(kd);
+  const lk = [...kids].sort((a, b) => cmpVals(a.label, b.label));
   return html`
     <${Box}>
       <${PageHeader} crumbs=${[{ label: t('nav_evaluations'), onClick: () => go('list'), to: ['list'] },
@@ -1791,6 +1955,10 @@ function ConnChart({ go, row, node, reduce, strict }) {
         <${Typography} variant="h6" align="center" id="conn-chart-title">${t('fa_chart_period')}: ${fmtDate(p.von, lang)} - ${fmtDate(p.bis, lang)}<//>
         <${Typography} variant="body1" align="center" sx=${{ mb: 2 }}>${sub}<//>
         <${Box} sx=${{ display: 'flex', gap: 3 }}>
+          ${isLine ? html`<${Box} sx=${{ flex: 1 }}><${LineChart} id="conn-chart-svg" max=${100} format=${pct}
+            cats=${lk.map(k => k.label)}
+            series=${[0, 1, 2, 3].map(j => ({ name: t('rpt_col_apcq') + ' ' + t(CONN_COLS[j]), color: SER[j],
+              values: lk.map(k => connAdjust(k.v, reduce, strict)[j]) }))} /><//>` : html`
           <svg viewBox=${`0 0 ${W} ${H}`} width="100%" id="conn-chart-svg" style=${{ flex: 1 }}>
             ${[0, .2, .4, .6, .8, 1].map(f => html`<g key=${f}>
               <line x1=${L} x2=${W - 20} y1=${20 + plotH * (1 - f)} y2=${20 + plotH * (1 - f)} stroke="#E7E7E7" />
@@ -1801,7 +1969,7 @@ function ConnChart({ go, row, node, reduce, strict }) {
                   width=${bw - 2} height=${h} fill=${SER[j]}><title>${pct(v[j] || 0)}</title></rect>`; })}
               <text x=${L + gw * i + gw / 2} y=${H - B + 22} text-anchor="middle" font-size="14" fill="rgba(0,0,0,0.87)">
                 ${String(k.label).slice(0, 26)}</text></g>`; })}
-          </svg>
+          </svg>`}
           <${Stack} spacing=${1} id="conn-chart-legend" sx=${{ minWidth: 260, pt: 2 }}>
             ${[0, 1, 2, 3].map(j => html`<${Stack} key=${j} direction="row" spacing=${1} alignItems="center">
               <${Box} sx=${{ width: 14, height: 14, bgcolor: SER[j] }} />
@@ -1828,7 +1996,8 @@ function ConnRows({ go, row, node, reduce }) {
   const [page, setPage] = useState(1);
   const rows = all.filter(r => r.every((c, i) => !f[i] || (i >= 11 ? c === f[i] : String(c).toLowerCase().includes(f[i].toLowerCase()))));
   const pages = Math.max(1, Math.ceil(rows.length / pp));
-  const shown = rows.slice((page - 1) * pp, page * pp);
+  const ctools = useTableTools();
+  const shown = sortRows(rows, CONN_ROW_COLS.map((_, i) => ({ get: r => r[i] })), ctools).slice((page - 1) * pp, page * pp);
   const setFilter = (i, v) => { setF(x => { const n = [...x]; n[i] = v; return n; }); setPage(1); };
   const base = connParamFields(t, lang, row);
   const sel = node.path.map(([d, v]) => [t(RPT_DIM_LABELS[d]), v, false, true]);
@@ -1843,7 +2012,7 @@ function ConnRows({ go, row, node, reduce }) {
         <${TableContainer} component=${Paper} variant="outlined" sx=${{ borderColor: '#E7E7E7', borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
           <${Table} id="conn-rows-table">
             <${TableHead}>
-              <${TableRow}>${CONN_ROW_COLS.map((k, i) => html`<${TableCell} key=${k} align=${i >= 5 ? 'right' : 'left'}
+              <${TableRow}>${CONN_ROW_COLS.map((k, i) => html`<${SortCell} key=${k} i=${i} tools=${ctools} align=${i >= 5 ? 'right' : 'left'}
                 sx=${i === 12 && reduce ? { color: 'primary.main' } : undefined}>${t(k)}<//>`)}<//>
               <${TableRow} className="conn-filter-row">${CONN_ROW_COLS.map((k, i) => html`<${TableCell} key=${k} sx=${{ py: .5 }}>
                 ${i >= 11 ? html`<${Select} variant="standard" fullWidth value=${f[i]} displayEmpty id=${'conn-f-' + i}
@@ -2090,9 +2259,10 @@ function FaOverview({ t, lang, row }) {
 
 /* One table row. The tree is Gesamt → TU → Betriebstag → Ersatzverkehr,
    each level present only when its breakdown is chosen. */
-function FaRow({ node, depth, t, onChart, onMask, hideZero, startOpen }) {
+function FaRow({ node, depth, t, onChart, onMask, hideZero, startOpen, forceOpen }) {
   const { lang } = useT();
-  const [open, setOpen] = useState(!!startOpen);
+  const [own, setOpen] = useState(!!startOpen);
+  const open = own || !!forceOpen;
   const v = node.v;
   const kids = (node.kids || []).filter(k => !hideZero || k.v[1] || k.v[3] || k.v[5]);
   const cell = (g, content, bold) => html`
@@ -2126,7 +2296,7 @@ function FaRow({ node, depth, t, onChart, onMask, hideZero, startOpen }) {
       <//>
       ${open && kids.map((k, i) => html`
         <${FaRow} key=${k.id + i} node=${k} depth=${depth + 1} t=${t} hideZero=${hideZero}
-          onChart=${onChart} onMask=${onMask} />`)}
+          onChart=${onChart} onMask=${onMask} forceOpen=${forceOpen} />`)}
     <//>`;
 }
 
@@ -2164,6 +2334,16 @@ function ReportTripFailures({ go, row }) {
     })),
   }), [withDays, withErsatz, t]);
 
+  const tools = useTableTools();
+  const FA_KEYS = ['fa_col_fahrten_ges', 'fa_col_fahrten_aus', 'fa_col_fahrten_q',
+                   'fa_col_fahrtzeit_ges', 'fa_col_fahrtzeit_aus', 'fa_col_fahrtzeit_q',
+                   'fa_col_halt_ges', 'fa_col_halt_aus', 'fa_col_halt_q'];
+  const faCell = (n, i) => { const g = Math.floor(i / 3), k = i % 3, v = n.v;
+    return k === 2 ? faRate(v[g * 2 + 1], v[g * 2]) : g === 1 ? fmtMin(v[2 + k]) : String(v[g * 2 + k]); };
+  const FCOLS = [{ get: n => n.label, text: n => fmtDate(n.label, lang) },
+    ...FA_KEYS.map((k, i) => ({ align: 'right', sx: { bgcolor: FA_TINT[Math.floor(i / 3)] }, text: n => faCell(n, i),
+      get: n => { const g = Math.floor(i / 3), v = n.v; return i % 3 === 2 ? faPct(v[g * 2 + 1], v[g * 2]) : v[g * 2 + i % 3]; } }))];
+  const shapedTree = useMemo(() => shapeTree(tree, 'kids', FCOLS, tools), [tree, tools.sort, tools.filters, lang]);
   const onChart = node => link(go, 'fa-chart', row, () => ({ node }));
   const onMask = node => link(go, 'mask', row, () => ({ tuId: node.tu || 'GESAMT', day: node.day }));
 
@@ -2230,17 +2410,17 @@ function ReportTripFailures({ go, row }) {
               <${Table} id="fa-table">
                 <${TableHead}>
                   <${TableRow}>
-                    <${TableCell} />
-                    ${['fa_col_fahrten_ges', 'fa_col_fahrten_aus', 'fa_col_fahrten_q',
-                       'fa_col_fahrtzeit_ges', 'fa_col_fahrtzeit_aus', 'fa_col_fahrtzeit_q',
-                       'fa_col_halt_ges', 'fa_col_halt_aus', 'fa_col_halt_q'].map((k, i) => html`
-                      <${TableCell} key=${k} align="right"
+                    <${SortCell} i=${0} tools=${tools}>${t(PUNCT_DIM_LABELS[dims[0]] || 'fa_opt_' + dims[0])}<//>
+                    ${FA_KEYS.map((k, i) => html`
+                      <${SortCell} key=${k} i=${i + 1} tools=${tools} align="right"
                         sx=${{ bgcolor: FA_TINT[Math.floor(i / 3)] }}>${t(k)}<//>`)}
                     <${TableCell} align="right">${t('col_actions')}<//>
                   <//>
+                  <${FilterHeadRow} cols=${FCOLS} tools=${tools} trail=${1} idPrefix="fa"
+                    labels=${[t(PUNCT_DIM_LABELS[dims[0]] || 'fa_opt_' + dims[0]), ...FA_KEYS.map(k => t(k))]} />
                 <//>
                 <${TableBody}>
-                  <${FaRow} node=${tree} depth=${0} t=${t} hideZero=${hideZero} startOpen
+                  <${FaRow} node=${shapedTree} depth=${0} t=${t} hideZero=${hideZero} startOpen forceOpen=${tools.filtering}
                     onChart=${onChart} onMask=${onMask} />
                 <//>
               <//>
@@ -2268,6 +2448,8 @@ function FaChart({ go, row, node }) {
   const pct = n => n.toFixed(2).replace('.', lang === 'de' ? ',' : '.') + '%';
   const sub = [node.tu || '', node.day ? fmtDate(node.day, lang) : ''].filter(Boolean).join(', ')
     || node.label;
+  const isLine = !!(node.kids && node.kids.length && node.kids[0].day && !node.day);
+  const lk = kids.map((k, i) => [k, vals[i]]).sort((a, b) => cmpVals(a[0].label, b[0].label));
   return html`
     <${Box}>
       <${PageHeader}
@@ -2284,6 +2466,9 @@ function FaChart({ go, row, node }) {
             ${t('fa_chart_period')}: ${fmtDate(p.von, lang)} - ${fmtDate(p.bis, lang)}<//>
           <${Typography} variant="body1" align="center" sx=${{ mb: 2 }} id="fa-chart-sub">${sub}<//>
           <${Box} sx=${{ display: 'flex', gap: 3, alignItems: 'flex-start' }}>
+            ${isLine ? html`<${Box} sx=${{ flex: 1 }}><${LineChart} id="fa-chart-svg" format=${pct}
+              cats=${lk.map(([k]) => fmtDate(k.label, lang))}
+              series=${SER.map((s, j) => ({ name: t(s[0]), color: s[3], values: lk.map(([, v]) => v[j]) }))} /><//>` : html`
             <svg viewBox=${`0 0 ${W} ${H}`} width="100%" id="fa-chart-svg" style=${{ flex: 1 }}>
               ${[0, .2, .4, .6, .8, 1].map(f => {
                 const y = 20 + plotH * (1 - f);
@@ -2302,7 +2487,7 @@ function FaChart({ go, row, node }) {
                 <text x=${L + groupW * i + groupW / 2} y=${H - B + 22} text-anchor="middle" font-size="14"
                       fill="rgba(0,0,0,0.87)">${fmtDate(k.label, lang)}</text>
               </g>`)}
-            </svg>
+            </svg>`}
             <${Stack} spacing=${1} id="fa-chart-legend" sx=${{ minWidth: 220, pt: 2 }}>
               ${SER.map(s => html`<${Stack} key=${s[0]} direction="row" spacing=${1} alignItems="center">
                 <${Box} sx=${{ width: 14, height: 14, bgcolor: s[3] }} />
@@ -2353,7 +2538,12 @@ function ReportDQI({ go, row }) {
   const dqiPct = v => v.toFixed(2).replace('.', ',') + '%';   // the vanilla's own
 
   const anyBelow = e => e.v.some((v, i) => v < DQI_NATIONAL[i]);
-  const visible = rows.filter(r => r.total || !onlyBelow || anyBelow(r));
+  const dtools = useTableTools();
+  const DCOLS = [{ get: r => r.label, text: r => r.label },
+    ...DQI_INDICATORS.map((ind, i) => ({ get: r => r.v[i], text: r => dqiPct(r.v[i]), align: 'right' }))];
+  const base = rows.filter(r => r.total || !onlyBelow || anyBelow(r));
+  // total rows stay on top, as the Gesamt row does in the other reports
+  const visible = [...base.filter(r => r.total), ...tableRows(base.filter(r => !r.total), DCOLS, dtools)];
   const hiddenCount = rows.filter(r => !r.total && onlyBelow && !anyBelow(r)).length;
 
   // the cascade: a level never offers what a level above it already took
@@ -2507,9 +2697,9 @@ function ReportDQI({ go, row }) {
             <${TableContainer} component=${Paper} variant="outlined" sx=${{ borderColor: '#E7E7E7' }}>
               <${Table} id="dqi-table">
                 <${TableHead}><${TableRow}>
-                  <${TableCell}>${t('rpt_col_name')}<//>
-                  ${DQI_INDICATORS.map(ind => html`
-                    <${TableCell} key=${ind.n} align="right" sx=${{ verticalAlign: 'bottom' }}>
+                  <${SortCell} i=${0} tools=${dtools} sx=${{ verticalAlign: 'bottom' }}>${t('rpt_col_name')}<//>
+                  ${DQI_INDICATORS.map((ind, ii) => html`
+                    <${SortCell} key=${ind.n} i=${ii + 1} tools=${dtools} align="right" sx=${{ verticalAlign: 'bottom' }}>
                       <${Tooltip} title=${t(ind.key)}>
                         <${Box} sx=${{ display: 'flex', gap: .5, alignItems: 'flex-start',
                                         maxWidth: 130, ml: 'auto' }}>
@@ -2518,8 +2708,11 @@ function ReportDQI({ go, row }) {
                         <//>
                       <//>
                     <//>`)}
-                  <${TableCell} align="right">${t('col_actions')}<//>
-                <//><//>
+                  <${TableCell} align="right" sx=${{ verticalAlign: 'bottom' }}>${t('col_actions')}<//>
+                <//>
+                <${FilterHeadRow} cols=${DCOLS} tools=${dtools} trail=${1} idPrefix="dqi"
+                  labels=${[t('rpt_col_name'), ...DQI_INDICATORS.map(ind => ind.n + '. ' + t(ind.key))]} />
+                <//>
                 <${TableBody}>
                   ${/* the Swiss average (RPV) row the vanilla puts above the
                         entities — every value below it is what turns red */''}
@@ -2639,7 +2832,10 @@ function RawDataTable({ go, row, rows: allRows, title, onBack, backLabel, node }
       String(r[i] ?? '').toLowerCase().includes(q.trim().toLowerCase())));
   }, [filters, rows]);
 
-  const shown = filtered.slice((page - 1) * perPage, page * perPage);
+  const rtools = useTableTools();
+  const RCOLS = rows[0].map((_, i) => ({ get: r => r[i], text: r => r[i] }));
+  const sorted = useMemo(() => sortRows(filtered, RCOLS, rtools), [filtered, rtools.sort]);
+  const shown = sorted.slice((page - 1) * perPage, page * perPage);
   const pages = Math.max(1, Math.ceil(filtered.length / perPage));
 
   return html`
@@ -2658,7 +2854,7 @@ function RawDataTable({ go, row, rows: allRows, title, onBack, backLabel, node }
             <${TableHead}>
               <${TableRow}>
                 ${rows[0].map((_, i) => html`
-                  <${TableCell} key=${i} sx=${{ whiteSpace: 'nowrap' }}>
+                  <${SortCell} key=${i} i=${i} tools=${rtools} sx=${{ whiteSpace: 'nowrap' }}>
                     ${RAW_COLS[i] ? t(RAW_COLS[i]) : String(i + 1)}<//>`)}
               <//>
               <${TableRow}>
@@ -2680,7 +2876,7 @@ function RawDataTable({ go, row, rows: allRows, title, onBack, backLabel, node }
             <${TableBody}>
               ${shown.map((r, ri) => html`
                 <${TableRow} key=${ri} hover>
-                  ${r.map((c, ci) => html`<${TableCell} key=${ci}>${RAW_ENUM[ci] ? cap(c) : c}<//>`)}
+                  ${r.map((c, ci) => html`<${TableCell} key=${ci}>${RAW_ENUM[ci] ? cap(c) : fmtDate(c, lang)}<//>`)}
                 <//>`)}
               ${shown.length === 0 && html`
                 <${TableRow}><${TableCell} colSpan=${rows[0].length}>
@@ -2733,7 +2929,7 @@ function BarChart({ items, max, format }) {
 
 /* Every drill-in: the view as the title, the drilled row as the subtitle, the
    evaluation name as the way back, and the report's parameters plus the row. */
-function ChartView({ go, row, title, items, format, backLabel, onBack, hot }) {
+function ChartView({ go, row, title, items, format, backLabel, onBack, hot, line }) {
   const { t, lang } = useT();
   return html`
     <${Box}>
@@ -2746,7 +2942,12 @@ function ChartView({ go, row, title, items, format, backLabel, onBack, hot }) {
         ${row && html`<${ParamGrid} id="chart-params" fields=${[...(row.group === 'punctuality'
           ? punctParamFields(t, lang, row) : faParamFields(t, lang, row)), ...(hot ? [[hot[0], hot[1], false, true]] : [])]} />`}
         <${Card}><${CardContent}>
-          ${items.length
+          ${items.length && line
+            ? html`<${LineChart} id="chart-svg" format=${format}
+                cats=${[...items].sort((a, b) => cmpVals(a.label, b.label)).map(i => i.label)}
+                series=${[{ name: title, color: '#2196F3',
+                  values: [...items].sort((a, b) => cmpVals(a.label, b.label)).map(i => i.value) }]} />`
+            : items.length
             ? html`<${BarChart} items=${items} format=${format} />`
             : html`<${Alert} severity="info">${t('raw_no_match')}<//>`}
         <//><//>
@@ -2892,7 +3093,10 @@ function Ausfallmaske({ go, row, tuId, day }) {
   const inWindow = base.filter(x => (!range.von || stamp(x) >= range.von) && (!range.bis || stamp(x) <= range.bis));
   const counts = MASK_CAUSES.map(([k, lbl, color]) => ({ key: k, label: t(lbl), color,
     n: inWindow.filter(x => x.cause === k).length }));
-  const rows = cause ? inWindow.filter(x => x.cause === cause) : inWindow;
+  const mtools = useTableTools();
+  const MCOLS = MASK_COLS.map((_, k) => ({ get: x => x.r[k], text: x => k === 0 ? fmtDate(x.r[k], lang) : String(x.r[k] ?? '') }));
+  React.useEffect(() => setPage(1), [mtools.filters]);
+  const rows = tableRows(cause ? inWindow.filter(x => x.cause === cause) : inWindow, MCOLS, mtools);
   const pages = Math.max(1, Math.ceil(rows.length / pp));
   const shown = rows.slice((page - 1) * pp, page * pp);
   const dirty = Object.keys(ersatz).some(k => ersatz[k] !== saved[k]);
@@ -2950,7 +3154,7 @@ function Ausfallmaske({ go, row, tuId, day }) {
           <${Button} variant="outlined" id="fa-mask-collapse" onClick=${() => setWrap(false)}>${t('fa_mask_collapse_all')}<//>
         <//>
 
-        ${rows.length === 0 ? html`
+        ${rows.length === 0 && !mtools.filtering ? html`
           <${Alert} severity="info" id="fa-mask-empty">${t('fa_mask_no_match')}<//>` : html`
           <${TableContainer} component=${Paper} variant="outlined" sx=${{ borderColor: '#E7E7E7', borderBottomLeftRadius: 0, borderBottomRightRadius: 0 }}>
             <${Table} id="fa-mask-table" sx=${{ '& td': { whiteSpace: wrap ? 'normal' : 'nowrap' } }}>
@@ -2962,8 +3166,11 @@ function Ausfallmaske({ go, row, tuId, day }) {
                       onChange=${e => setTicked(s => { const n = new Set(s);
                         shown.forEach(x => e.target.checked ? n.add(x.i) : n.delete(x.i)); return n; })} />
                   <//>
-                  ${MASK_COLS.map(c => html`<${TableCell} key=${c}>${t(c)}<//>`)}
+                  ${MASK_COLS.map((c, k) => k < 13 ? html`<${SortCell} key=${c} i=${k} tools=${mtools}>${t(c)}<//>`
+                    : html`<${TableCell} key=${c}>${t(c)}<//>`)}
                 <//>
+                <${FilterHeadRow} cols=${MCOLS.slice(0, 13)} tools=${mtools} lead=${1} trail=${MASK_COLS.length - 13}
+                  idPrefix="fa-mask" labels=${MASK_COLS.map(c => t(c))} />
               <//>
               <${TableBody}>
                 ${shown.map(x => html`
@@ -3286,6 +3493,14 @@ function ReportLineAnalysis({ go, row }) {
       return laKinds(line, pos, last).map(kind => ({ pos, kind, v: laStat(li, idx, kind, dir, mode, seed) }));
     }),
   })).filter(r => r.points.length);
+  const ltools = useTableTools();
+  const LA_TCOLS = [
+    { key: 'la_col_line', get: x => x.r.line.id, text: x => `(${x.r.line.id}) ${x.r.line.name}` },
+    { key: 'la_col_stop', get: x => x.s[1], text: x => x.s[0] + ' ' + x.s[1] },
+    { key: 'la_arrdep', get: x => x.pt.kind, text: x => t(x.pt.kind === 'arr' ? 'la_arr' : 'la_dep') },
+    ...['avg', 'q5', 'q50', 'q95'].map(k => ({ key: 'la_' + k, get: x => x.pt.v[k], text: x => laHms(x.pt.v[k]) })),
+    { key: 'la_col_count', get: x => x.r.line.n, text: x => String(x.r.line.n) },
+  ];
   const fields = laParamFields(t, lang, row);
   const showDeptime = tab === 0 || tab === 3;
   const qKeys = LA_QS;
@@ -3379,13 +3594,15 @@ function ReportLineAnalysis({ go, row }) {
               <${TableContainer} component=${Paper} variant="outlined" sx=${{ borderColor: '#E7E7E7' }}>
                 <${Table} id="la-table">
                   <${TableHead}><${TableRow}>
-                    ${['la_col_line', 'la_col_stop', 'la_arrdep', 'la_avg', 'la_q5', 'la_q50', 'la_q95', 'la_col_count']
-                      .map((k, i) => html`<${TableCell} key=${k} align=${i > 2 ? 'right' : 'left'}>${t(k)}<//>`)}
+                    ${LA_TCOLS.map((c, i) => html`<${SortCell} key=${c.key} i=${i} tools=${ltools} align=${i > 2 ? 'right' : 'left'}>${t(c.key)}<//>`)}
                     <${TableCell} align="right">${t('col_actions')}<//>
-                  <//><//>
+                  <//>
+                  <${FilterHeadRow} cols=${LA_TCOLS} tools=${ltools} trail=${1} idPrefix="la" labels=${LA_TCOLS.map(c => t(c.key))} />
+                  <//>
                   <${TableBody}>
-                    ${stops.flatMap((s, pos) => rows.flatMap(r => r.points.filter(pt => pt.pos === pos && kinds.includes(pt.kind))
-                      .map(pt => html`<${TableRow} key=${r.line.id + s[0] + pt.kind} hover data-line=${r.line.id}>
+                    ${tableRows(stops.flatMap((s, pos) => rows.flatMap(r => r.points.filter(pt => pt.pos === pos && kinds.includes(pt.kind))
+                      .map(pt => ({ s, r, pt })))), LA_TCOLS, ltools)
+                      .map(({ s, r, pt }) => html`<${TableRow} key=${r.line.id + s[0] + pt.kind} hover data-line=${r.line.id}>
                         <${TableCell} sx=${{ maxWidth: 280, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           (${r.line.id}) ${r.line.name}<//>
                         <${TableCell}>${s[0]} ${s[1]}<//>
@@ -3398,7 +3615,7 @@ function ReportLineAnalysis({ go, row }) {
                               ...${link(go, 'la-stop', row, () => ({ stop: s, kind: pt.kind, dir, mode }))}>
                               <${Icon}>calendar_view_month<//><//><//>`}
                         <//>
-                      <//>`)))}
+                      <//>`)}
                   <//>
                 <//>
               <//>`}
@@ -3913,7 +4130,7 @@ function App() {
                                    kind=${route.kind} dir=${route.dir} mode=${route.mode} />` :
     route.name === 'chart'     ? html`<${ChartView} go=${go} row=${route.row}
                                    title=${route.chart.title} items=${route.chart.items}
-                                   format=${route.chart.format} hot=${route.chart.hot}
+                                   format=${route.chart.format} hot=${route.chart.hot} line=${route.chart.line}
                                    backLabel=${route.chart.backLabel}
                                    onBack=${() => go('report', route.row)} />` :
     route.name === 'mask'      ? html`<${Ausfallmaske} go=${go} row=${route.row} tuId=${route.tuId} day=${route.day} />` :
