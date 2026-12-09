@@ -94,7 +94,7 @@ const makeRows = (typ, where) => ROW_SET.map(([group, kind, line, st, tracks]) =
 /* Demo starting points (presenter). 'created' = screenshot 3, the default. */
 function seed(kind) {
   rowSeq = 0;
-  const P = { demo: kind, status: 'created', tab: 'erstellt', rows: [], erstDone: true, open: null, flash: null, copySrc: null, copySel: [], copied: [], cp: { daisy: true, ela: true, int: false, dInt: '', eInt: '' } };
+  const P = { demo: kind, status: 'created', tab: 'erstellt', rows: [], erstDone: true, open: null, flash: null, copySrc: null, copySel: [], copied: [], cp: { txt: true, int: true } };
   if (kind === 'new')     { P.erstDone = false; P.tab = 'aktiv'; }
   if (kind === 'created') { P.rows = makeRows('haupt', 'erstellt'); }
   if (kind === 'active')  { P.status = 'active'; P.tab = 'aktiv'; P.rows = makeRows('haupt', 'aktiv');
@@ -210,23 +210,23 @@ function pauseRow(id) {
    follows the target ("U2: …" → "U6: …"). */
 const relabel = (text, line) => (text || '').replace(/^U\d+:/, line + ':');
 function startCopy(id) { const r = PG.rows.find(x => x.id === id);
-  PG.copySrc = id; PG.copySel = []; PG.cp = { daisy: true, ela: true, int: false, dInt: r.dInt, eInt: r.eInt }; rerender(); }
+  PG.copySrc = id; PG.copySel = []; PG.cp = { txt: true, int: true }; rerender(); }
 function cancelCopy() { PG.copySrc = null; PG.copySel = []; rerender(); }
 function toggleSel(id) { PG.copySel = PG.copySel.includes(id) ? PG.copySel.filter(x => x !== id) : [...PG.copySel, id]; rerender(); }
 function applyCopy() {
   const src = PG.rows.find(r => r.id === PG.copySrc), ids = PG.copySel.slice();
   const c = PG.cp;
   if (!src || !ids.length) return;
-  /* Ignat, 2026-12-05: copy only DAISY, only ELA, and/or set the intervals in bulk.
+  /* Ignat, 2026-12-09 (client comments): the texts go together — DAISY + ELA DE + EN, never
+     one of them alone — and the intervals are copied from the source announcement, not typed in.
      The row is the truth afterwards — its snapshot is dropped, the sheet rebuilds from it
      and SPEICHERN makes the audio for the new text. */
   PG.rows.forEach(r => { if (!ids.includes(r.id)) return;
-    if (c.daisy) r.daisy = relabel(src.daisy, r.line);
-    if (c.ela) { r.de = relabel(src.de, r.line); r.en = relabel(src.en, r.line); r.src = src.src; }
-    if (c.int) { r.dInt = c.dInt; r.eInt = c.eInt; }
+    if (c.txt) { r.daisy = relabel(src.daisy, r.line); r.de = relabel(src.de, r.line); r.en = relabel(src.en, r.line); r.src = src.src; }
+    if (c.int) { r.dInt = src.dInt; r.eInt = src.eInt; }
     r.snap = null; });
   PG.copied = ids; setTimeout(() => { PG.copied = []; rerender(); }, 2500);
-  const what = [c.daisy && 'DAISY', c.ela && 'ELA', c.int && L2('Intervalle', 'intervals')].filter(Boolean).join(' + ');
+  const what = [c.txt && L2('Texte', 'Texts'), c.int && L2('Intervalle', 'intervals')].filter(Boolean).join(' + ');
   toast(ids.length === 1 ? L2(`${what} in 1 Meldung übernommen.`, `${what} applied to 1 message.`)
                          : L2(`${what} in ${ids.length} Meldungen übernommen.`, `${what} applied to ${ids.length} messages.`));
   cancelCopy();
@@ -322,19 +322,14 @@ function MessageCard() {
       <//>
       <${M.Divider} orientation="vertical" flexItem sx=${{ mx: .5 }} />
       <${Stack} direction="row" alignItems="center" id="copyWhat">
-        ${[['daisy', 'DAISY'], ['ela', 'ELA'], ['int', L2('Intervall', 'Interval')]].map(([k, l]) => html`
+        ${[['txt', L2('Texte (DAISY + ELA)', 'Texts (DAISY + ELA)')], ['int', L2('Intervalle', 'Intervals')]].map(([k, l]) => html`
           <${M.FormControlLabel} key=${k} sx=${{ mr: 1, '& .MuiFormControlLabel-label': { fontSize: 14 } }} label=${l}
             control=${html`<${Checkbox} size="small" id=${'cp-' + k} checked=${PG.cp[k]} onChange=${e => { PG.cp[k] = e.target.checked; rerender(); }} />`} />`)}
       <//>
-      ${PG.cp.int ? html`
-        <${Pick} id="cpDInt" label="DAISY" width=${110} value=${PG.cp.dInt}
-          onChange=${v => { PG.cp.dInt = v; rerender(); }} options=${INTERVALS_DAISY.map(v => ({ value: v, label: v }))} />
-        <${Pick} id="cpEInt" label="ELA" width=${110} value=${PG.cp.eInt}
-          onChange=${v => { PG.cp.eInt = v; rerender(); }} options=${INTERVALS_ELA.map(v => ({ value: v, label: v }))} />` : null}
       <${Box} sx=${{ flex: 1 }} />
       <${Button} id="copyCancel" onClick=${cancelCopy}>${L2('Abbrechen', 'Cancel')}<//>
       <${Button} variant="contained" id="copyApply" onClick=${() => !nSel ? toast(L2('Bitte mindestens eine Meldung auswählen.', 'Please select at least one message.'))
-          : !(PG.cp.daisy || PG.cp.ela || PG.cp.int) ? toast(L2('Bitte wählen, was übernommen wird.', 'Please choose what to apply.')) : applyCopy()}>
+          : !(PG.cp.txt || PG.cp.int) ? toast(L2('Bitte wählen, was übernommen wird.', 'Please choose what to apply.')) : applyCopy()}>
         ${L2('Überschreiben', 'Overwrite')} (${nSel})<//>
     <//>` : null}
     <${Table} id="msgTable" size="small">
