@@ -359,15 +359,16 @@ function CommentsSheet({ open, onClose, comments, onAdd }) {
   <//>`;
 }
 
-/* Variant 2 · "Intervall ändern" — one popup for all selected announcements. A value they
-   share is preselected; if they differ the field starts empty and stays as it is unless set. */
+/* Variant 2 · "Intervall ändern" — one popup for all selected announcements (Ignat, 2026-12-09):
+   a value they share is preselected; otherwise "Nicht ändern", which keeps each one's own. */
 function IntervalDialog({ dlg, n, onClose, onApply }) {
   const [d, setD] = useState(''); const [e, setE] = useState('');
   React.useEffect(() => { if (dlg) { setD(dlg.d); setE(dlg.e); } }, [dlg]);
   const field = (id, label, v, set, opts, mixed) => html`<${FormControl} fullWidth>
     <${InputLabel} id=${id + '-l'} shrink>${label}<//>
     <${Select} id=${id} labelId=${id + '-l'} label=${label} value=${v} displayEmpty notched onChange=${ev => set(ev.target.value)}
-      renderValue=${x => x || html`<span style=${{ color: '#757575' }}>${mixed ? 'Unterschiedlich — bleibt' : '–'}</span>`}>
+      renderValue=${x => x || 'Nicht ändern'}>
+      <${MenuItem} value="">Nicht ändern<//>
       ${opts.map(o => html`<${MenuItem} key=${o} value=${o}>${o}<//>`)}
     <//>
   <//>`;

@@ -352,6 +352,14 @@ function toggleTyp() {
   else ['de', 'en'].forEach(l => { if (S.msg[l].text) S.msg[l].state = 'eventChanged'; });
   rerender();
 }
+function applyTemplate() {
+  if (!S.tpl) { toast(S.ui === 'de' ? 'Bitte eine Vorlage wählen.' : 'Please choose a template.'); return; }
+  const go = () => { stopPlay(); S.source = 'standard'; S.libId = ''; S.recId = '';
+    loadStandard(); S.daisy = defaultDaisy(); S.daisyCustom = true; S.emptyErr = null; S.dirty = true; rerender(); };
+  if (S.dirty) askConfirm(S.ui === 'de' ? 'DAISY- und ELA-Text werden durch die Vorlage ersetzt.' : 'DAISY and ELA text are replaced by the template.',
+                          go, S.ui === 'de' ? 'Anwenden' : 'Apply');
+  else go();
+}
 function prepS() { if (!S.daisyCustom) S.daisy = defaultDaisy(); S.prompt = defaultPrompt(); }
 function toggleFail() { S.failMode = !S.failMode; rerender(); }
 function resetAll() {
@@ -481,6 +489,14 @@ function Sheet() {
           ${meta.map(([k, v]) => html`<span key=${k}><b style=${{ fontWeight: 700 }}>${k}:</b> ${v}</span>`)}
         <//>
 
+        ${/* Ignat, 2026-12-09: Vorlage at the top — it fills DAISY and ELA, so it belongs to the whole
+              message; picking only selects, ANWENDEN overwrites (asks first if something was edited) */ ''}
+        ${SH.tpl ? html`<${Stack} id="blkTemplate" direction="row" spacing=${1.5} alignItems="center" sx=${{ mt: 2.5, maxWidth: 520 }}>
+          <${Pick} id="tpl" label=${S.ui === 'de' ? 'Vorlage' : 'Template'} value=${S.tpl || ''}
+            onChange=${v => { S.tpl = v; rerender(); }} options=${SH.tpl.list.map(v => ({ value: v, label: v }))} />
+          <${Button} variant="outlined" id="tplApply" sx=${{ flexShrink: 0 }} onClick=${applyTemplate}>${S.ui === 'de' ? 'Anwenden' : 'Apply'}<//>
+        <//>` : null}
+
         ${/* ── Daisy ── */ ''}
         <${SecTitle} id="tDaisy">${t('daisy')}<//>
         <${Stack} direction="row" spacing=${2} alignItems="flex-start">
@@ -513,12 +529,6 @@ function Sheet() {
         <//>
         ${/* no per-source description, no "Meldungen" header, no Zusätzliche-Angaben hint (Ignat, 2026-09-29) */ ''}
 
-        ${S.source === 'standard' && SH.tpl ? html`
-          <${Box} id="blkTemplate" sx=${{ mt: 2, maxWidth: 360 }}>
-            <${Pick} id="tpl" label=${S.ui === 'de' ? 'Vorlage' : 'Template'} value=${S.tpl || ''}
-              onChange=${v => { S.tpl = v; S.daisyCustom = false; if (v) { loadStandard(); S.daisy = defaultDaisy(); } S.dirty = true; rerender(); }}
-              options=${SH.tpl.list.map(v => ({ value: v, label: v }))} />
-          <//>` : null}
         ${SH.bulkNote ? html`<${Box} id="bulkNote" sx=${{ mt: 1.5 }}><${StateLine} cls="" icon="dot">${SH.bulkNote}<//><//>` : null}
 
         ${S.source === 'empathetic' ? html`
