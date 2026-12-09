@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dashboard · light concept — Synder</title>
+<meta name="claude:search" content="Concept of a simplified Synder Per transaction dashboard.">
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+<link rel="stylesheet" href="https://dashasyn.github.io/synder-prototypes/ui-kit/synder-ui-kit.css">
+<link rel="stylesheet" href="https://dashasyn.github.io/synder-prototypes/ui-kit/proposed.css">
+<!-- Concept: simplified Per transaction dashboard. Kit classes + tokens; page-level layout below.
+     New pieces not in the kit yet: .num (big number card), .hc (hover detail card), .syndy (AI input). -->
+<style>
+body { margin: 0; }
+.synder-app { min-height: 100vh; }
+.topbar-balance { position: relative; }
+.synder-page { max-width: 1180px; }
+.synder-page-actions .select { width: 160px; }
+.synder-page-header { margin-bottom: 20px; align-items: flex-start; }
+.synder-page-title { line-height: 36px; }
+.synder-page-subtitle { margin-top: 4px; }
+#top { display: flex; flex-direction: column; gap: 12px; }
+#top[hidden] { display: none; }
+.stack { display: flex; flex-direction: column; gap: 20px; }
+
+/* issues block (one red container, rows inside) */
+.issues { border: 1px solid var(--color-red); background: var(--color-red-light); border-radius: var(--radius-sm); }
+.issues-head { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 16px; background: none; border: 0; font: inherit; color: var(--color-red); text-align: left; cursor: pointer; }
+.issues-head .material-icons { color: var(--color-red); }
+.issues-head b { font-weight: 500; flex: 1; }
+.issues-head .chev { transition: transform .15s; }
+.issues.closed .chev { transform: rotate(-90deg); }
+.issues.closed .issues-list { display: none; }
+.issues-list { padding: 0 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+.issue { display: flex; align-items: center; gap: 16px; background: var(--bg-surface); border: 1px solid var(--color-status-red-bg); border-radius: var(--radius-sm); padding: 12px 16px; }
+.issue-txt { flex: 1; min-width: 0; }
+.issue-t { font-weight: 500; }
+.issue-d { color: var(--text-secondary); margin-top: 2px; }
+.issue-reasons { margin: 6px 0 0; padding: 0; list-style: none; color: var(--text-primary); }
+.issue-reasons li { display: flex; gap: 8px; }
+.issue-reasons .cnt { min-width: 28px; text-align: right; color: var(--color-red); font-variant-numeric: tabular-nums; }
+.issue .btn-outlined { flex-shrink: 0; }
+.issues.single .issues-head { cursor: default; }
+.issues.single .issues-head .chev { display: none; }
+
+/* number band: grey panel, white cards (2-container rule) */
+.band { background: var(--color-grey-10); border-radius: var(--radius-sm); padding: 12px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.num { position: relative; display: block; text-align: left; background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 14px 16px 16px; font: inherit; color: var(--text-primary); cursor: pointer; }
+.num:hover .num-v, .num:focus-visible .num-v { text-decoration: underline; }
+.num:focus-visible { outline: 2px solid var(--border-focus); outline-offset: 1px; }
+.num-t { display: flex; align-items: center; gap: 6px; color: var(--text-secondary); }
+.num-v { font-size: 28px; line-height: 36px; margin-top: 6px; color: var(--text-link); font-variant-numeric: tabular-nums; }
+.num-s { color: var(--text-secondary); margin-top: 2px; }
+.num.bad { background: var(--color-red-light); border-color: var(--color-status-red-bg); }
+.num.bad .num-v { color: var(--color-red); }
+.num.good { background: var(--color-green-light); border-color: var(--color-status-green-bg); cursor: default; }
+.num.good .num-v { color: var(--color-green); display: flex; align-items: center; gap: 6px; font-size: 20px; line-height: 36px; }
+.num.good:hover .num-v { text-decoration: none; }
+.num .skeleton { height: 28px; width: 60%; margin-top: 10px; }
+
+/* hover detail card (Shopify-style) */
+.hc { display: none; position: absolute; top: calc(100% - 4px); left: 0; z-index: 30; width: 320px; padding-top: 8px; cursor: default; }
+.hc-in { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-sm); box-shadow: var(--shadow-menu); padding: 12px 14px; }
+.num:hover .hc, .num:focus-within .hc { display: block; }
+.num.good:hover .hc { display: none; }
+.hc-t { font-weight: 500; margin-bottom: 8px; }
+.hc-row { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.hc-row .lbl { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-row .v { font-variant-numeric: tabular-nums; }
+.hc-bar { display: flex; height: 8px; border-radius: 4px; overflow: hidden; margin: 4px 0 10px; background: var(--color-grey-10); }
+.hc-bar span { display: block; height: 100%; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+.hc-foot { border-top: 1px solid var(--border-light); margin-top: 8px; padding-top: 8px; color: var(--text-secondary); }
+
+/* Syndy */
+.syndy { background: var(--bg-surface); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 16px; }
+.syndy-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.syndy-head .material-icons { color: var(--color-selection); }
+.syndy-head b { font-weight: 500; }
+.syndy-form { display: flex; gap: 8px; }
+.syndy-form .input { flex: 1; height: 40px; font-size: 16px; }
+.syndy-form .input::placeholder { color: var(--text-secondary); }
+.syndy-form .btn { height: 40px; }
+.syndy-chips { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.syndy-chip { background: var(--color-grey-5); border: 1px solid var(--border-default); border-radius: var(--radius-sm); padding: 4px 10px; font: inherit; color: var(--text-primary); cursor: pointer; }
+.syndy-chip:hover { border-color: var(--border-strong); }
+.syndy-answer { margin-top: 12px; background: var(--color-grey-5); border-radius: var(--radius-sm); padding: 12px 14px; }
+.syndy-answer .q { color: var(--text-secondary); margin-bottom: 6px; }
+.syndy-answer p { margin: 0 0 6px; }
+.syndy-answer ul { margin: 0 0 8px; padding-left: 20px; }
+
+/* sources strip */
+.sources { display: flex; align-items: center; gap: 16px; padding: 10px 16px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
+.sources-t { color: var(--text-secondary); }
+.src-list { display: flex; gap: 14px; flex: 1; flex-wrap: wrap; }
+.src { position: relative; display: inline-flex; align-items: center; gap: 4px; cursor: default; }
+.src img { width: 22px; height: 22px; border-radius: 4px; display: block; }
+.src .material-icons { font-size: 16px; color: var(--color-green); }
+.src.lost img { opacity: .45; }
+.src.lost .material-icons { color: var(--color-red); }
+.src .hc { width: 280px; left: -10px; top: 100%; }
+.src:hover .hc, .src:focus .hc { display: block; }
+
+.prototype-toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--color-grey); color: var(--color-white); padding: 10px 16px; border-radius: var(--radius-sm); opacity: 0; pointer-events: none; transition: opacity .15s; z-index: 200; }
+.prototype-toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="variant-switch">
+  <span class="vs-label">State</span>
+  <div class="vs-opts" id="sw">
+    <button data-s="attention" class="on">1 · Needs attention</button>
+    <button data-s="single">2 · One issue</button>
+    <button data-s="clear">3 · All clear</button>
+    <button data-s="month">4 · Start of month</button>
+    <button data-s="first">5 · First import</button>
+  </div>
+  <span class="vs-note">Concept · numbers are examples · hover the numbers and logos</span>
+</div>
+
+<div class="synder-app">
+  <header class="topbar topbar--app topbar--org">
+    <div class="topbar-org"><span class="sidebar-org-avatar">MS</span><span class="topbar-org-name">Maple Street Media</span><span class="material-icons">expand_more</span></div>
+    <div class="topbar-right">
+      <div class="topbar-balance" tabindex="0"><span>Balance:</span> <b id="bal">800</b><span class="topbar-meter"><span id="bal-meter" style="width:40%"></span></span>
+        <div class="balance-pop" role="tooltip"><div class="balance-pop-in">
+          <div>Syncs left this month:</div><div class="balance-pop-val" id="bal-pop">800 / 2,000</div>
+          <div>Refills on:</div><div class="balance-pop-val">Jan 1, 2027</div>
+          <a class="link" href="#" data-go="Organization settings · Plan">Manage plan</a>
+        </div></div>
+      </div>
+      <a class="topbar-link">How it works?</a>
+      <button class="topbar-icon" aria-label="Notifications"><span class="material-icons">notifications</span></button>
+      <button class="topbar-icon" aria-label="Help"><span class="material-icons">help_outline</span><span class="material-icons topbar-caret">expand_more</span></button>
+      <button class="topbar-icon" aria-label="Account"><span class="material-icons">person</span><span class="material-icons topbar-caret">expand_more</span></button>
+    </div>
+  </header>
+  <div class="synder-layout">
+    <nav class="sidebar sidebar--notch" aria-label="Main">
+      <a class="sidebar-item active"><span class="material-icons">dashboard</span><span>Dashboard</span></a>
+      <a class="sidebar-item sidebar-item--group" data-go="Transactions"><span class="material-icons">receipt_long</span><span>Transactions</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+      <a class="sidebar-item" data-go="Smart rules"><span class="material-icons">rule</span><span>Smart rules</span></a>
+      <a class="sidebar-item" data-go="Invoicing"><span class="material-icons">request_quote</span><span>Invoicing</span></a>
+      <a class="sidebar-item" data-go="Analytics"><span class="material-icons">insights</span><span>Analytics</span></a>
+      <a class="sidebar-item" data-go="Troubleshooting"><span class="material-icons">build</span><span>Troubleshooting</span></a>
+      <a class="sidebar-item sidebar-item--group" data-go="Revenue recognition"><span class="material-icons">price_check</span><span>Revenue recognition</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+      <a class="sidebar-item" data-go="AI Hub"><span class="material-icons">auto_awesome</span><span>AI Hub</span></a>
+      <a class="sidebar-item sidebar-item--group" data-go="Settings"><span class="material-icons">settings</span><span>Settings</span><span class="material-icons sidebar-chevron">expand_more</span></a>
+    </nav>
+
+    <main class="synder-page">
+      <div class="synder-page-header">
+        <div class="synder-page-header-text">
+          <h1 class="synder-page-title" id="hello">Hi Dalia, your data is ready to review</h1>
+          <p class="synder-page-subtitle">See if Synder is working and what needs your attention.</p>
+        </div>
+        <div class="synder-page-actions"><select class="select" id="period" aria-label="Period">
+          <option value="1">Last 30 days</option><option value="0.25">Last 7 days</option><option value="0.9">This month</option><option value="1.1">Last month</option>
+        </select></div>
+      </div>
+
+      <div class="stack">
+        <div id="top"></div>
+        <div class="band" id="band"></div>
+        <section class="syndy" aria-label="Ask Syndy">
+          <div class="syndy-head"><span class="material-icons">auto_awesome</span><b>Ask Syndy</b></div>
+          <form class="syndy-form" id="syndy-form">
+            <input class="input" id="syndy-in" autocomplete="off" aria-label="Ask Syndy about your data">
+            <button class="btn" type="submit">Ask</button>
+          </form>
+          <div class="syndy-chips" id="syndy-chips"></div>
+          <div id="syndy-out"></div>
+        </section>
+        <div class="sources" id="sources"></div>
+      </div>
+    </main>
+  </div>
+</div>
+<div class="prototype-toast" id="toast"></div>
+
+<script>
+var LOGO = 'https://dashasyn.github.io/synder-prototypes/ui-kit/logos/';
+var SOURCES = [
+  { name: 'My wonderful flowers (Stripe)', logo: 'stripe-square.svg', n: 640 },
+  { name: 'My great bread (Shopify)', logo: 'shopify-square.svg', n: 410 },
+  { name: 'My great bread (Amazon)', logo: 'amazon-square.svg', n: 190 },
+  { name: 'My lovely money (QuickBooks Online)', logo: 'quickbooks-square.svg', n: null }
+];
+var STATES = {
+  attention: { lost: 0, imported: 1240, synced: 1150, waiting: 48, failed: [[28, 'Account was not found in your company'], [9, 'Product is not mapped'], [5, 'Other']], health: 2, month: false },
+  single:    { lost: null, imported: 1240, synced: 1150, waiting: 48, failed: [[28, 'Account was not found in your company'], [9, 'Product is not mapped'], [5, 'Other']], health: 0, month: false },
+  clear:     { lost: null, imported: 1240, synced: 1192, waiting: 48, failed: [], health: 0, month: false },
+  month:     { lost: null, imported: 1240, synced: 1192, waiting: 48, failed: [], health: 0, month: true },
+  first:     { first: true, lost: null, imported: 0, synced: 0, waiting: 0, failed: [], health: 0, month: false }
+};
+var cur = 'attention', k = 1;
+function fmt(n) { return Math.round(n).toLocaleString('en-US'); }
+function sum(a) { return a.reduce(function (s, r) { return s + r[0]; }, 0); }
+function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }
+function toast(t) { var e = document.getElementById('toast'); e.textContent = 'Opens ' + t; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(function () { e.classList.remove('show'); }, 1800); }
+document.addEventListener('click', function (e) { var g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); toast(g.getAttribute('data-go')); } });
+
+function issueList(s) {
+  var out = [];
+  if (s.lost !== null) out.push({ t: SOURCES[s.lost].name + ' lost connection', d: 'No new transactions were imported since Dec 7, 14:20. Reconnect to continue.', btn: 'Reconnect', go: 'Reconnect · ' + SOURCES[s.lost].name });
+  var f = sum(s.failed);
+  if (f) out.push({ t: fmt(f * k) + ' transactions failed to sync', reasons: s.failed, btn: 'View failed', go: 'Transactions list · Needs attention' });
+  if (s.health) out.push({ t: 'Monthly Health check found ' + s.health + ' problems', d: 'Checked on Dec 2: 2 payouts don’t match your bank deposits.', btn: 'View results', go: 'Troubleshooting · Health check' });
+  return out;
+}
+function renderTop(s) {
+  var html = '';
+  if (s.first) {
+    html += '<div class="alert alert-info alert-progress"><span class="spinner"></span><div><span class="alert-title">Importing your transactions</span>This can take a few minutes. You can leave this page, and we’ll show your numbers here when it’s done.</div></div>';
+  }
+  var list = issueList(s);
+  if (list.length) {
+    var single = list.length === 1;
+    html += '<section class="issues' + (single ? ' single' : '') + '" id="issues">'
+      + '<button class="issues-head" type="button" ' + (single ? 'tabindex="-1"' : 'aria-expanded="true" onclick="toggleIssues()"') + '><span class="material-icons">error_outline</span><b>'
+      + (single ? 'Needs your attention' : list.length + ' issues need your attention') + '</b><span class="material-icons chev">expand_more</span></button>'
+      + '<div class="issues-list">' + list.map(function (i) {
+        return '<div class="issue"><div class="issue-txt"><div class="issue-t">' + esc(i.t) + '</div>'
+          + (i.d ? '<div class="issue-d">' + esc(i.d) + '</div>' : '')
+          + (i.reasons ? '<ul class="issue-reasons">' + i.reasons.map(function (r) { return '<li><span class="cnt">' + fmt(r[0] * k) + '</span><span>' + esc(r[1]) + '</span></li>'; }).join('') + '</ul>' : '')
+          + '</div><button class="btn-outlined btn-outlined-error" type="button" data-go="' + esc(i.go) + '">' + esc(i.btn) + '</button></div>';
+      }).join('') + '</div></section>';
+  }
+  if (s.month) {
+    html += '<div class="alert alert-info"><span class="material-icons">event_available</span><div><span class="alert-title">November is over. Reconcile it before you close the month.</span>Last reconciled: Oct 31, 2026.</div>'
+      + '<button class="btn-outlined" type="button" data-go="Transaction reconciliation">Open Transaction reconciliation</button></div>';
+  }
+  document.getElementById('top').innerHTML = html;
+  document.getElementById('top').hidden = !html;
+}
+function toggleIssues() { var el = document.getElementById('issues'); el.classList.toggle('closed'); el.querySelector('.issues-head').setAttribute('aria-expanded', !el.classList.contains('closed')); }
+
+function hcRows(rows) { return rows.map(function (r) { return '<div class="hc-row">' + (r.dot ? '<span class="dot" style="background:' + r.dot + '"></span>' : '') + (r.logo ? '<img class="integration-logo" src="' + LOGO + r.logo + '" alt="">' : '') + '<span class="lbl">' + esc(r.l) + '</span><span class="v">' + fmt(r.v) + '</span></div>'; }).join(''); }
+function renderBand(s) {
+  var f = sum(s.failed) * k, imp = s.imported * k, syn = s.synced * k, wait = s.waiting * k;
+  if (s.first) {
+    document.getElementById('band').innerHTML = ['Imported', 'Synced to books', 'Needs attention'].map(function (t) {
+      return '<div class="num" style="cursor:default"><div class="num-t">' + t + '</div><div class="skeleton"></div><div class="num-s">Waiting for the first import</div></div>'; }).join('');
+    return;
+  }
+  var srcRows = SOURCES.filter(function (x) { return x.n; }).map(function (x) { return { logo: x.logo, l: x.name, v: x.n * k }; });
+  var okSyn = syn - 20 * k;
+  var barW = function (v) { return (v / imp * 100).toFixed(1) + '%'; };
+  var imported = '<button class="num" type="button" data-go="Transactions list · All"><div class="num-t">Imported</div><div class="num-v">' + fmt(imp) + '</div><div class="num-s">transactions from 3 sources</div>'
+    + '<div class="hc" role="tooltip"><div class="hc-in"><div class="hc-t">Imported by source</div>' + hcRows(srcRows) + '<div class="hc-foot">Last import 5 minutes ago · 1,108 in the previous period</div></div></div></button>';
+  var synced = '<button class="num" type="button" data-go="Transactions list · Synced"><div class="num-t">Synced to books</div><div class="num-v">' + fmt(syn) + '</div><div class="num-s">' + Math.round(syn / imp * 100) + '% of imported</div>'
+    + '<div class="hc" role="tooltip"><div class="hc-in"><div class="hc-t">What happened to ' + fmt(imp) + ' imported</div>'
+    + '<div class="hc-bar"><span style="width:' + barW(okSyn) + ';background:var(--color-green)"></span><span style="width:' + barW(20 * k) + ';background:var(--color-yellow)"></span><span style="width:' + barW(wait) + ';background:var(--color-grey-30)"></span><span style="width:' + barW(f) + ';background:var(--color-red)"></span></div>'
+    + hcRows([{ dot: 'var(--color-green)', l: 'Synced', v: okSyn }, { dot: 'var(--color-yellow)', l: 'Synced with warnings', v: 20 * k }, { dot: 'var(--color-grey-30)', l: 'Waiting: ready to sync, in progress', v: wait }].concat(f ? [{ dot: 'var(--color-red)', l: 'Needs attention', v: f }] : []))
+    + '<div class="hc-foot">Waiting transactions are not problems. They sync on the next run.</div></div></div></button>';
+  var attn = f
+    ? '<button class="num bad" type="button" data-go="Transactions list · Needs attention"><div class="num-t">Needs attention</div><div class="num-v">' + fmt(f) + '</div><div class="num-s">transactions are not in your books</div>'
+      + '<div class="hc" role="tooltip"><div class="hc-in"><div class="hc-t">Why they failed</div>' + hcRows(s.failed.map(function (r) { return { l: r[1], v: r[0] * k }; })) + '<div class="hc-foot">Click to see them in Transactions list</div></div></div></button>'
+    : '<div class="num good"><div class="num-t">Needs attention</div><div class="num-v"><span class="material-icons">check_circle</span>All clear</div><div class="num-s">Nothing to fix right now</div></div>';
+  document.getElementById('band').innerHTML = imported + synced + attn;
+}
+
+var SUGGEST = {
+  bad: ['Why did 42 transactions fail?', 'How do I fix “Account was not found”?', 'Which payouts don’t match my bank?'],
+  ok: ['Compare Stripe payouts with last month', 'What were my biggest refunds this month?', 'How much did I pay in fees?'],
+  first: ['What will Synder do with my Stripe data?', 'How long does the first import take?', 'How do I connect another store?']
+};
+var ANSWERS = {
+  'Why did 42 transactions fail?': '<p>Most failures have one cause:</p><ul><li><b>28</b> sales use the account “Shopify Sales”, which was deleted in QuickBooks Online on Dec 4.</li><li><b>9</b> Amazon orders have products that are not mapped yet.</li><li><b>5</b> have other errors.</li></ul><p>Pick another income account in Settings, then resync the 28. <a class="link" href="#" data-go="Transactions list · Account was not found">Open the 28 transactions</a></p>'
+};
+function syndyKey(s) { return s.first ? 'first' : (sum(s.failed) || s.lost !== null || s.health) ? 'bad' : 'ok'; }
+function renderSyndy(s) {
+  var list = SUGGEST[syndyKey(s)];
+  document.getElementById('syndy-in').placeholder = list[0];
+  document.getElementById('syndy-chips').innerHTML = list.map(function (q) { return '<button class="syndy-chip" type="button">' + esc(q) + '</button>'; }).join('');
+  document.getElementById('syndy-out').innerHTML = '';
+}
+function ask(q) {
+  q = q || document.getElementById('syndy-in').placeholder;
+  var a = ANSWERS[q] || '<p>Syndy would answer here from your own data, with links to the transactions behind the answer.</p>';
+  document.getElementById('syndy-out').innerHTML = '<div class="syndy-answer"><div class="q">' + esc(q) + '</div>' + a + '</div>';
+  document.getElementById('syndy-in').value = '';
+}
+document.getElementById('syndy-form').addEventListener('submit', function (e) { e.preventDefault(); ask(document.getElementById('syndy-in').value.trim()); });
+document.getElementById('syndy-chips').addEventListener('click', function (e) { var b = e.target.closest('.syndy-chip'); if (b) ask(b.textContent); });
+
+function renderSources(s) {
+  document.getElementById('sources').innerHTML = '<span class="sources-t">Connected</span><div class="src-list">' + SOURCES.map(function (x, i) {
+    var lost = s.lost === i;
+    return '<span class="src' + (lost ? ' lost' : '') + '" tabindex="0"><img src="' + LOGO + x.logo + '" alt="' + esc(x.name) + '"><span class="material-icons">' + (lost ? 'error' : 'check_circle') + '</span>'
+      + '<span class="hc" role="tooltip"><span class="hc-in" style="display:block"><span class="hc-t" style="display:block">' + esc(x.name) + '</span>'
+      + (lost ? '<span style="color:var(--color-red)">Connection lost on Dec 7, 14:20</span>' : (x.n ? 'Connected · last import 5 minutes ago' : 'Connected · your books')) + '</span></span></span>';
+  }).join('') + '</div><a class="link" href="#" data-go="Settings · Integrations">Manage integrations</a>';
+}
+
+function render() {
+  var s = STATES[cur];
+  document.getElementById('hello').textContent = s.first ? 'Hi Dalia, we’re bringing in your data' : 'Hi Dalia, your data is ready to review';
+  var used = s.first ? 0 : Math.round(s.synced * k);
+  document.getElementById('bal').textContent = fmt(2000 - Math.min(used, 2000));
+  document.getElementById('bal-pop').textContent = fmt(2000 - Math.min(used, 2000)) + ' / 2,000';
+  document.getElementById('bal-meter').style.width = ((2000 - Math.min(used, 2000)) / 20) + '%';
+  renderTop(s); renderBand(s); renderSyndy(s); renderSources(s);
+}
+document.getElementById('sw').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  [].forEach.call(this.children, function (x) { x.classList.toggle('on', x === b); });
+  cur = b.getAttribute('data-s'); render();
+});
+document.getElementById('period').addEventListener('change', function () { k = +this.value; render(); });
+render();
+</script>
+</body>
+</html>
