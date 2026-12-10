@@ -390,16 +390,18 @@ function StateLine({ cls, icon, children, id }) {
 }
 
 /** A plain labelled Select — the vanilla's <select>s, as real MUI Menus. */
-function Pick({ id, label, value, onChange, options, width, clearable }) {
+function Pick({ id, label, value, onChange, options, width, clearable, emptyLabel }) {
   const labelId = id + '-label';
+  const ex = emptyLabel ? { displayEmpty: true, renderValue: v => v === '' ? emptyLabel : ((options.find(o => o.value === v) || {}).label || v) } : {};
   return html`
     <${FormControl} sx=${{ width: width || '100%', flexShrink: width ? 0 : 1, minWidth: 0 }}>
-      <${InputLabel} id=${labelId}>${label}<//>
-      <${Select} id=${id} labelId=${labelId} value=${value} label=${label} onChange=${e => onChange(e.target.value)}
+      <${InputLabel} id=${labelId} shrink=${emptyLabel ? true : undefined}>${label}<//>
+      <${Select} id=${id} labelId=${labelId} value=${value} label=${label} onChange=${e => onChange(e.target.value)} ...${ex}
         endAdornment=${clearable && value ? html`
           <${InputAdornment} position="end" sx=${{ mr: 3 }}>
             <${IconButton} aria-label=${'Clear ' + label} onClick=${() => onChange('')}><${Icon} sx=${{ fontSize: 18 }}>close<//><//>
           <//>` : null}>
+        ${emptyLabel ? html`<${MenuItem} value="">${emptyLabel}<//>` : null}
         ${options.map(o => html`<${MenuItem} key=${o.value} value=${o.value}>${o.label}<//>`)}
       <//>
     <//>`;
@@ -507,7 +509,7 @@ function Sheet() {
               sx=${{ mx: '2px', mt: .75, ...(over ? { color: '#c62828', fontWeight: 500 } : null) }}>
               <span id="daisyCount">${S.daisy.length}</span> / 160<//>
           <//>
-          <${Pick} id="intDaisy" label=${t('interval')} width=${126} value=${S.intDaisy}
+          <${Pick} id="intDaisy" label=${t('interval')} width=${SH.bulkN > 1 ? 150 : 126} emptyLabel=${SH.bulkN > 1 ? (S.ui === 'de' ? 'Nicht ändern' : "Don't change") : null} value=${S.intDaisy}
             onChange=${v => { S.intDaisy = v; rerender(); }} options=${ints(INTERVALS_DAISY)} />
         <//>
 
@@ -593,7 +595,7 @@ function Sheet() {
             <${MessageBox} l="en" />
           <//>
           <${Box}>
-            <${Pick} id="intEla" label=${t('interval')} width=${126} value=${S.intEla}
+            <${Pick} id="intEla" label=${t('interval')} width=${SH.bulkN > 1 ? 150 : 126} emptyLabel=${SH.bulkN > 1 ? (S.ui === 'de' ? 'Nicht ändern' : "Don't change") : null} value=${S.intEla}
               onChange=${v => { S.intEla = v; rerender(); }} options=${ints(INTERVALS_ELA)} />
           <//>
         <//>
@@ -668,6 +670,7 @@ function Root() {
       <${Sheet} />
       <${PageDialog} />
       <${UnsavedDialog} />
+      ${typeof IntervalDialog === 'function' ? html`<${IntervalDialog} />` : null}
       <${Presenter} />
       <${Dialog} open=${!!confirm} onClose=${() => setConfirm(null)}>
         <${DialogContent}><${DialogContentText}>${confirm ? confirm.text : ''}<//><//>

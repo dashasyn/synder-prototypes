@@ -94,7 +94,7 @@ const makeRows = (typ, where) => ROW_SET.map(([group, kind, line, st, tracks]) =
 /* Demo starting points (presenter). 'created' = screenshot 3, the default. */
 function seed(kind) {
   rowSeq = 0;
-  const P = { demo: kind, status: 'created', tab: 'erstellt', rows: [], erstDone: true, open: null, flash: null, copySrc: null, copySel: [], copied: [], cp: { txt: true, int: true } };
+  const P = { demo: kind, status: 'created', tab: 'erstellt', rows: [], erstDone: true, open: null, flash: null, copySrc: null, copySel: [], copied: [], sel: [], intDlg: null, cp: { txt: true, int: true } };
   if (kind === 'new')     { P.erstDone = false; P.tab = 'aktiv'; }
   if (kind === 'created') { P.rows = makeRows('haupt', 'erstellt'); }
   if (kind === 'active')  { P.status = 'active'; P.tab = 'aktiv'; P.rows = makeRows('haupt', 'aktiv');
@@ -234,7 +234,7 @@ function applyCopy() {
 addEventListener('keydown', e => { if (e.key === 'Escape' && PG.copySrc && !PG.open) cancelCopy(); });
 
 /* ── the message card ────────────────────────────────────────────── */
-function MsgRow({ r, copying, n }) {
+function MsgRow({ r, copying, n, bulk }) {
   const ro = r.where === 'beendet';
   const isSrc = copying && r.id === PG.copySrc, sel = copying && PG.copySel.includes(r.id);
   // Ignat, 2026-12-05: no chip — the source is written into the line, as for the other types: "ELA (DEU): Empathisch: Liebe Fahrgäste …"
@@ -250,6 +250,9 @@ function MsgRow({ r, copying, n }) {
       ${isSrc ? html`<${Chip} size="small" label=${L2('Quelle', 'Source')} color="warning" sx=${{ fontSize: 14, ml: .5 }} />`
         : html`<${Checkbox} className="copy-check" checked=${sel} inputProps=${{ 'aria-label': L2('Ziel: ', 'Target: ') + r.kind + ' ' + r.st }}
             onClick=${e => e.stopPropagation()} onChange=${() => toggleSel(r.id)} />`}<//>` : null}
+    ${bulk ? html`<${TableCell} padding="checkbox"><${Checkbox} className="row-check" checked=${PG.sel.includes(r.id)}
+      inputProps=${{ 'aria-label': L2('Auswählen: ', 'Select: ') + r.kind + ' ' + r.st }}
+      onChange=${() => { PG.sel = PG.sel.includes(r.id) ? PG.sel.filter(x => x !== r.id) : [...PG.sel, r.id]; rerender(); }} /><//>` : null}
     <${TableCell} sx=${{ borderLeft: '4px solid', borderLeftColor: r.kind === 'Ortspunkt' ? '#8BC34A' : r.kind === 'Zulauf' ? '#1A3DD9' : '#9E9E9E', whiteSpace: 'nowrap' }}>
       ${L2(r.kind, KIND_EN[r.kind])}
       ${r.paused ? html`<${Box} className="paused-label" sx=${{ color: 'text.secondary' }}>${L2('Pausiert', 'Paused')}<//>` : null}<//>
@@ -286,13 +289,16 @@ function MessageCard() {
   const src = PG.copySrc ? PG.rows.find(r => r.id === PG.copySrc) : null, copying = !!src;
   const targets = copying ? rows.filter(r => r.id !== src.id) : [];
   const kinds = ['Ortspunkt', 'Zulauf', 'Fahrzeug'].map(k => [k, targets.filter(r => r.kind === k)]).filter(x => x[1].length);
-  const cols = copying ? 8 : 7, nSel = PG.copySel.length;
+  /* Ignat, 2026-12-10: unplanned events — bulk changes only the intervals (checkboxes always,
+     ticked rows → "n ausgewählt · Intervall ändern"). Texts are edited one message at a time. */
+  const bulk = PG.tab !== 'beendet' && rows.length > 0, nB = PG.sel.length;
+  const cols = copying || bulk ? 8 : 7, nSel = PG.copySel.length;
   const group = (g, label) => { const rs = rows.filter(r => r.group === g); return rs.length ? html`
     <${TableRow} key=${'g' + g} className="grp"><${TableCell} colSpan=${cols} sx=${{ bgcolor: '#F5F5F5', fontWeight: 500, color: 'text.secondary', py: .75, fontSize: 14, textTransform: 'uppercase' }}>${label}<//><//>
-    ${rs.map(r => html`<${MsgRow} key=${r.id} r=${r} copying=${copying} n=${rows.length} />`)}` : null; };
+    ${rs.map(r => html`<${MsgRow} key=${r.id} r=${r} copying=${copying} n=${rows.length} bulk=${bulk} />`)}` : null; };
   return html`<${Paper} id="msgCard" variant="outlined" sx=${{ mt: 2 }}>
     <${Box} sx=${{ display: 'flex', alignItems: 'center', borderBottom: '1px solid #E0E0E0', pr: 2 }}>
-      <${Tabs} value=${PG.tab} onChange=${(e, v) => { PG.copySrc = null; PG.copySel = []; PG.tab = v; rerender(); }} id="msgTabs">
+      <${Tabs} value=${PG.tab} onChange=${(e, v) => { PG.copySrc = null; PG.copySel = []; PG.sel = []; PG.tab = v; rerender(); }} id="msgTabs">
         <${Tab} value="aktiv" id="tabAktiv" label=${tabLabel('aktiv', 'Aktiv', 'Active')} />
         <${Tab} value="erstellt" id="tabErstellt" label=${tabLabel('erstellt', 'Erstellt', 'Created')} />
         <${Tab} value="beendet" id="tabBeendet" label=${tabLabel('beendet', 'Beendet', 'Ended')} />
@@ -331,13 +337,29 @@ function MessageCard() {
         ${L2('Überschreiben', 'Overwrite')} (${nSel})<//>
     <//>` : null}
     <${Table} id="msgTable" size="small">
-      <${TableHead}><${TableRow}>
+      <${TableHead}>${bulk && nB ? html`<${TableRow} id="bulkBar" sx=${{ bgcolor: '#E3F2FD' }}>
+        <${TableCell} padding="checkbox"><${Checkbox} id="selAll" checked=${nB === rows.length} indeterminate=${nB < rows.length}
+          inputProps=${{ 'aria-label': L2('Alle auswählen', 'Select all') }} onChange=${e => { PG.sel = e.target.checked ? rows.map(r => r.id) : []; rerender(); }} /><//>
+        <${TableCell} colSpan=${7} sx=${{ py: .75 }}>
+          <${Stack} direction="row" spacing=${1.5} alignItems="center">
+            <${Typography} id="bulkCount" sx=${{ fontWeight: 500, fontSize: 14 }}>${nB} ${L2('ausgewählt', 'selected')}<//>
+            <${Box} sx=${{ flex: 1 }} />
+            <${Button} variant="outlined" id="bulkInt" startIcon=${html`<${Icon} sx=${{ fontSize: 18 }}>schedule<//>`} onClick=${() => {
+              const rs = PG.rows.filter(r => PG.sel.includes(r.id)), same = f => rs.every(r => f(r) === f(rs[0])) ? f(rs[0]) : '';
+              PG.intDlg = { d: same(r => r.dInt), e: same(r => r.eInt) }; rerender(); }}>${L2('Intervall ändern', 'Change interval')}<//>
+            <${Tooltip} title=${L2('Auswahl aufheben', 'Clear selection')}><${IconButton} id="bulkClear" aria-label=${L2('Auswahl aufheben', 'Clear selection')}
+              onClick=${() => { PG.sel = []; rerender(); }}><${Icon}>close<//><//><//>
+          <//>
+        <//>
+      <//>` : html`<${TableRow}>
+        ${bulk ? html`<${TableCell} padding="checkbox"><${Checkbox} id="selAll" checked=${false}
+          inputProps=${{ 'aria-label': L2('Alle auswählen', 'Select all') }} onChange=${e => { PG.sel = e.target.checked ? rows.map(r => r.id) : []; rerender(); }} /><//>` : null}
         ${copying ? html`<${TableCell} padding="checkbox">
           <${Checkbox} id="copyAll" checked=${targets.length > 0 && nSel === targets.length}
             indeterminate=${nSel > 0 && nSel < targets.length} inputProps=${{ 'aria-label': L2('Alle auswählen', 'Select all') }}
             onChange=${e => { PG.copySel = e.target.checked ? targets.map(r => r.id) : []; rerender(); }} />
         <//>` : null}
-        ${head.map((h, i) => html`<${TableCell} key=${i} sx=${{ fontWeight: 500, fontSize: 14, py: 1.5 }}>${h}<//>`)}<//><//>
+        ${head.map((h, i) => html`<${TableCell} key=${i} sx=${{ fontWeight: 500, fontSize: 14, py: 1.5 }}>${h}<//>`)}<//>`}<//>
       <${TableBody}>
         ${rows.length ? html`${group('st', L2('Stationen', 'Stations'))}${group('fz', L2('Fahrzeug', 'Vehicle'))}`
           : html`<${TableRow}><${TableCell} id="msgEmpty" colSpan=${cols} align="center" sx=${{ py: 5, fontSize: 14 }}>${empty}<//><//>`}
@@ -415,6 +437,41 @@ function EventPage() {
     <${Icon} sx=${{ fontSize: 22 }}>notifications<//>
     <span>${L2('Ein Vorfall erfordert Aufmerksamkeit', 'An incident needs attention')}</span>
     <${Button} variant="contained" sx=${{ bgcolor: '#fff', color: '#C0392B', '&:hover': { bgcolor: '#FBE9E7' } }}>${L2('Liste anzeigen', 'Show list')}<//>
+  <//>`;
+}
+
+function IntervalDialog() {
+  const dlg = PG.intDlg, [d, setD] = useState(''), [e, setE] = useState('');
+  React.useEffect(() => { if (dlg) { setD(dlg.d); setE(dlg.e); } }, [dlg]);
+  const close = () => { PG.intDlg = null; rerender(); };
+  const apply = () => { const ids = PG.sel.slice();
+    PG.rows.forEach(r => { if (!ids.includes(r.id)) return; if (d) r.dInt = d; if (e) r.eInt = e;
+      if (r.snap) { if (d) r.snap.intDaisy = d; if (e) r.snap.intEla = e; } });
+    PG.copied = ids; setTimeout(() => { PG.copied = []; rerender(); }, 2500);
+    PG.sel = []; PG.intDlg = null;
+    toast(L2(`Intervall in ${ids.length === 1 ? '1 Meldung' : ids.length + ' Meldungen'} geändert.`, `Interval changed in ${ids.length} message${ids.length === 1 ? '' : 's'}.`));
+    rerender(); };
+  const keep = L2('Nicht ändern', "Don't change");
+  const field = (id, label, v, set, opts) => html`<${FormControl} fullWidth>
+    <${InputLabel} id=${id + '-l'} shrink>${label}<//>
+    <${Select} id=${id} labelId=${id + '-l'} label=${label} value=${v} displayEmpty notched onChange=${ev => set(ev.target.value)} renderValue=${x => x || keep}>
+      <${MenuItem} value="">${keep}<//>
+      ${opts.map(o => html`<${MenuItem} key=${o} value=${o}>${o}<//>`)}
+    <//>
+  <//>`;
+  return html`<${Dialog} open=${!!dlg} onClose=${close} id="intDialog" PaperProps=${{ sx: { width: 440 } }}>
+    <${DialogTitle} sx=${{ fontSize: 20 }}>${L2('Intervall ändern', 'Change interval')}<//>
+    <${DialogContent}>
+      <${DialogContentText} sx=${{ fontSize: 14, mb: 2 }}>${L2('Gilt für', 'Applies to')} ${PG.sel.length} ${L2(PG.sel.length === 1 ? 'Meldung' : 'Meldungen', PG.sel.length === 1 ? 'message' : 'messages')}.<//>
+      <${Stack} spacing=${2}>
+        ${field('intD', L2('DAISY-Intervall', 'DAISY interval'), d, setD, INTERVALS_DAISY)}
+        ${field('intE', L2('ELA-Intervall', 'ELA interval'), e, setE, INTERVALS_ELA)}
+      <//>
+    <//>
+    <${DialogActions}>
+      <${Button} onClick=${close} id="intCancel">${L2('Abbrechen', 'Cancel')}<//>
+      <${Button} variant="contained" id="intApply" onClick=${apply}>${L2('Übernehmen', 'Apply')}<//>
+    <//>
   <//>`;
 }
 

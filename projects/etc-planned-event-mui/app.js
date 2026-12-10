@@ -19,8 +19,8 @@
    Copying exists only for planned events, so it lives here:
      variant 1 · Kopieren — copy icon per row (texts + intervals, both by default)
      variant 2 · Mehrfachbearbeitung — checkboxes on every row; ticked rows turn the table
-       header into "n ausgewählt · Meldungen bearbeiten · Intervall ändern"; the same sheet
-       edits all of them, a popup changes the intervals of all of them.
+       header into "n ausgewählt · Meldungen bearbeiten"; the same sheet edits texts AND
+       intervals of all of them together (Ignat, 2026-12-10; intervals "Nicht ändern" if they differ).
    Both variants keep the Ereignis block, Zeitplan table and comments side sheet (old v2).
    Wrapped in an IIFE so this page's names never clash with the sheet's globals. ── */
 (() => {
@@ -359,35 +359,6 @@ function CommentsSheet({ open, onClose, comments, onAdd }) {
   <//>`;
 }
 
-/* Variant 2 · "Intervall ändern" — one popup for all selected announcements (Ignat, 2026-12-09):
-   a value they share is preselected; otherwise "Nicht ändern", which keeps each one's own. */
-function IntervalDialog({ dlg, n, onClose, onApply }) {
-  const [d, setD] = useState(''); const [e, setE] = useState('');
-  React.useEffect(() => { if (dlg) { setD(dlg.d); setE(dlg.e); } }, [dlg]);
-  const field = (id, label, v, set, opts, mixed) => html`<${FormControl} fullWidth>
-    <${InputLabel} id=${id + '-l'} shrink>${label}<//>
-    <${Select} id=${id} labelId=${id + '-l'} label=${label} value=${v} displayEmpty notched onChange=${ev => set(ev.target.value)}
-      renderValue=${x => x || 'Nicht ändern'}>
-      <${MenuItem} value="">Nicht ändern<//>
-      ${opts.map(o => html`<${MenuItem} key=${o} value=${o}>${o}<//>`)}
-    <//>
-  <//>`;
-  return html`<${Dialog} open=${!!dlg} onClose=${onClose} id="intDialog" PaperProps=${{ sx: { width: 440 } }}>
-    <${DialogTitle} sx=${{ fontSize: 20 }}>Intervall ändern<//>
-    <${DialogContent}>
-      <${DialogContentText} sx=${{ fontSize: 14, mb: 2 }}>Gilt für ${n === 1 ? '1 Meldung' : n + ' Meldungen'}.<//>
-      <${Stack} spacing=${2}>
-        ${field('intD', 'DAISY-Intervall', d, setD, INTERVALS_DAISY, dlg && !dlg.d0)}
-        ${field('intE', 'ELA-Intervall', e, setE, INTERVALS_ELA, dlg && !dlg.e0)}
-      <//>
-    <//>
-    <${DialogActions}>
-      <${Button} onClick=${onClose} id="intCancel">Abbrechen<//>
-      <${Button} variant="contained" id="intApply" onClick=${() => onApply(d !== (dlg && dlg.d0) ? d : '', e !== (dlg && dlg.e0) ? e : '')}>Übernehmen<//>
-    <//>
-  <//>`;
-}
-
 /* ── Bridge to the shared ELA sheet (../etc-message-generator-mui/app.js) ───────────── */
 const PGp = { open: null, rows: [], isNew: false };   // ids being edited
 window.PG = PGp;
@@ -502,7 +473,6 @@ function App() {
   const [flash, setFlash] = useState([]);
   /* Variant 2 · bulk (Ignat, 2026-12-09): checkboxes always; ticked rows → bulk bar */
   const [sel, setSel] = useState([]);
-  const [intDlg, setIntDlg] = useState(null);
   React.useEffect(() => {
     const esc = e => { if (e.key === 'Escape' && copySrc && !PGp.open) { setCopySrc(null); setCopySel([]); } };
     window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc);
@@ -553,13 +523,7 @@ function App() {
     if (many) { setSel([]); setTimeout(() => setToast(`${ids.length} Meldungen aktualisiert.`), 0); }
     S.dirty = false; PGp.open = null;
   };
-  const applyIntervals = (d, e) => {
-    const ids = sel.slice();
-    setMsgs(L => L.map(x => !ids.includes(x.id) ? x : { ...x, snap: x.snap && { ...x.snap, intDaisy: d || x.daisyInterval, intEla: e || x.elaInterval },
-      ...(d ? { daisyInterval: d } : null), ...(e ? { elaInterval: e } : null) }));
-    flashRows(ids); setIntDlg(null); setSel([]);
-    setToast(`Intervall in ${ids.length === 1 ? '1 Meldung' : ids.length + ' Meldungen'} geändert.`);
-  };
+
   const dateField = (id, label, value, onChange, disabled) => html`<${TextField} id=${id} type="date" label=${label} value=${value}
     disabled=${disabled} InputLabelProps=${{ shrink: true }} sx=${{ width: 170 }} onChange=${e => onChange(e.target.value)} />`;
 
@@ -663,9 +627,6 @@ function App() {
                       <${Box} sx=${{ flex: 1 }} />
                       <${Button} variant="outlined" id="bulkEdit" startIcon=${html`<${Icon} sx=${{ fontSize: 18 }}>edit<//>`}
                         onClick=${() => openEdit(msgs.filter(m => sel.includes(m.id)))}>Meldungen bearbeiten<//>
-                      <${Button} variant="outlined" id="bulkInt" startIcon=${html`<${Icon} sx=${{ fontSize: 18 }}>schedule<//>`}
-                        onClick=${() => { const rs = msgs.filter(m => sel.includes(m.id)), same = f => rs.every(r => f(r) === f(rs[0])) ? f(rs[0]) : '';
-                          setIntDlg({ d: same(r => r.daisyInterval), e: same(r => r.elaInterval), d0: same(r => r.daisyInterval), e0: same(r => r.elaInterval) }); }}>Intervall ändern<//>
                       <${Tooltip} title="Auswahl aufheben"><${IconButton} id="bulkClear" aria-label="Auswahl aufheben" onClick=${() => setSel([])}><${Icon}>close<//><//><//>
                     <//>
                   <//>
@@ -753,7 +714,6 @@ function App() {
           <${Button} id="unsSave" variant="contained" onClick=${() => { setUnsaved(false); save(); }}>Speichern<//>
         <//>
       <//>
-      <${IntervalDialog} dlg=${intDlg} n=${sel.length} onClose=${() => setIntDlg(null)} onApply=${applyIntervals} />
 
       <${Dialog} open=${!!del} onClose=${() => setDel(null)} id="delDialog">
         <${DialogTitle}>Meldung löschen?<//>
