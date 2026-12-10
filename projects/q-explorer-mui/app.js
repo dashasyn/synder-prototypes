@@ -767,8 +767,10 @@ function useTableTools() {
   const active = Object.entries(filters).filter(([, v]) => v && v.trim());
   return { sort, onSort, filters, setFilter, active, filtering: active.length > 0 };
 }
-const rowMatches = (cols, tools, item) => tools.active.every(([c, q]) =>
-  String(cols[c].text(item) ?? '').toLowerCase().includes(q.trim().toLowerCase()));
+const rowMatches = (cols, tools, item) => tools.active.every(([c, q]) => {
+  const v = String(cols[c].text(item) ?? '').toLowerCase(), want = q.trim().toLowerCase();
+  return cols[c].options ? v === want : v.includes(want);
+});
 const sortRows = (list, cols, tools) => {
   const { col, dir } = tools.sort;
   if (col === null || !cols[col]) return list;
@@ -796,19 +798,44 @@ function SortCell({ i, tools, align, sx, children, id }) {
       data-col=${i} onClick=${() => tools.onSort(i)}>${children}<//>
   <//>`;
 }
-/** the filter row under the header, the raw-data table's pattern */
+/** The column filters, as production draws them (Ignat, 2026-12-10, with a
+    screenshot of the real raw-data table): inside the header, directly under
+    each label with no line between, an underlined field whose placeholder
+    names the column — "Nach Tag der Fahrt filtern…". A column with a fixed
+    set of values (ja/nein, direction) gets a select with the same placeholder
+    and its arrow. Kept as its own <tr> so every table can use it, but the
+    rule below removes the divider so label and filter read as one cell. */
+const FILTER_HEAD_CSS = {
+  '.MuiTableRow-root:has(+ .col-filter-row) > .MuiTableCell-head': { borderBottom: 0, paddingBottom: 2 },
+  '.col-filter-row > .MuiTableCell-head': { paddingTop: 0, verticalAlign: 'top' },
+  '.col-filter .MuiInputBase-input::placeholder, .col-filter-empty': { color: 'rgba(0,0,0,0.6)', opacity: 1 },
+  '.col-filter-row .MuiInputBase-root': { fontSize: 14, fontWeight: 400 },
+};
 function FilterHeadRow({ cols, tools, lead = 0, trail = 0, labels, idPrefix }) {
+  const { t } = useT();
+  const ph = i => t('col_filter_by').replace('{col}', labels ? labels[i] : '');
   return html`<${TableRow} className="col-filter-row">
-    ${Array.from({ length: lead }, (_, k) => html`<${TableCell} key=${'l' + k} sx=${{ py: .5 }} />`)}
-    ${cols.map((c, i) => html`<${TableCell} key=${i} sx=${{ py: .5, ...(c.sx || {}) }}>
-      <${TextField} variant="standard" size="small" fullWidth placeholder="…"
-        id=${idPrefix + '-f-' + i} value=${tools.filters[i] || ''}
-        inputProps=${{ 'aria-label': labels ? labels[i] : String(i), className: 'col-filter' }}
-        onChange=${e => tools.setFilter(i, e.target.value)} sx=${{ minWidth: 60 }} />
+    <${M.GlobalStyles} styles=${FILTER_HEAD_CSS} />
+    ${Array.from({ length: lead }, (_, k) => html`<${TableCell} key=${'l' + k} />`)}
+    ${cols.map((c, i) => html`<${TableCell} key=${i} sx=${c.sx}>
+      ${c.options ? html`
+        <${Select} variant="standard" fullWidth displayEmpty className="col-filter"
+          id=${idPrefix + '-f-' + i} value=${tools.filters[i] || ''}
+          inputProps=${{ 'aria-label': ph(i) }}
+          renderValue=${v => v ? cap(v) : html`<span className="col-filter-empty">${ph(i)}</span>`}
+          onChange=${e => tools.setFilter(i, e.target.value)} sx=${{ minWidth: 110 }}>
+          <${MenuItem} value=""><em>${t('la_all')}</em><//>
+          ${c.options.map(o => html`<${MenuItem} key=${o} value=${o}>${cap(o)}<//>`)}
+        <//>` : html`
+        <${TextField} variant="standard" size="small" fullWidth placeholder=${ph(i)} className="col-filter"
+          id=${idPrefix + '-f-' + i} value=${tools.filters[i] || ''}
+          inputProps=${{ 'aria-label': ph(i), title: ph(i) }}
+          onChange=${e => tools.setFilter(i, e.target.value)} sx=${{ minWidth: 110 }} />`}
     <//>`)}
-    ${Array.from({ length: trail }, (_, k) => html`<${TableCell} key=${'t' + k} sx=${{ py: .5 }} />`)}
+    ${Array.from({ length: trail }, (_, k) => html`<${TableCell} key=${'t' + k} />`)}
   <//>`;
 }
+// an option filter matches the whole value; a text filter matches part of it
 /* Betriebstag in the mock records is a weekday (Mo…So); production shows
    the operating DAY. Relabelled to the dates of the evaluation's own period. */
 const periodStart = row => {
@@ -1991,14 +2018,15 @@ const CONN_ROW_COLS = ['rpt_raw_col_trip_date', 'rpt_raw_col_feeder_line', 'rpt_
 function ConnRows({ go, row, node, reduce }) {
   const { t, lang } = useT();
   const all = useMemo(() => connRows(node), [node]);
-  const [f, setF] = useState(Array(13).fill(''));
   const [pp, setPp] = useState(10);
   const [page, setPage] = useState(1);
-  const rows = all.filter(r => r.every((c, i) => !f[i] || (i >= 11 ? c === f[i] : String(c).toLowerCase().includes(f[i].toLowerCase()))));
-  const pages = Math.max(1, Math.ceil(rows.length / pp));
   const ctools = useTableTools();
-  const shown = sortRows(rows, CONN_ROW_COLS.map((_, i) => ({ get: r => r[i] })), ctools).slice((page - 1) * pp, page * pp);
-  const setFilter = (i, v) => { setF(x => { const n = [...x]; n[i] = v; return n; }); setPage(1); };
+  const CRCOLS = CONN_ROW_COLS.map((_, i) => ({ get: r => r[i], text: r => i === 0 ? fmtDate(r[i], lang) : String(r[i]),
+    options: i >= 11 ? ['ja', 'nein'] : undefined }));
+  React.useEffect(() => setPage(1), [ctools.filters]);
+  const rows = tableRows(all, CRCOLS, ctools);
+  const pages = Math.max(1, Math.ceil(rows.length / pp));
+  const shown = rows.slice((page - 1) * pp, page * pp);
   const base = connParamFields(t, lang, row);
   const sel = node.path.map(([d, v]) => [t(RPT_DIM_LABELS[d]), v, false, true]);
   const fields = [...base, ...sel];
@@ -2014,13 +2042,7 @@ function ConnRows({ go, row, node, reduce }) {
             <${TableHead}>
               <${TableRow}>${CONN_ROW_COLS.map((k, i) => html`<${SortCell} key=${k} i=${i} tools=${ctools} align=${i >= 5 ? 'right' : 'left'}
                 sx=${i === 12 && reduce ? { color: 'primary.main' } : undefined}>${t(k)}<//>`)}<//>
-              <${TableRow} className="conn-filter-row">${CONN_ROW_COLS.map((k, i) => html`<${TableCell} key=${k} sx=${{ py: .5 }}>
-                ${i >= 11 ? html`<${Select} variant="standard" fullWidth value=${f[i]} displayEmpty id=${'conn-f-' + i}
-                    onChange=${e => setFilter(i, e.target.value)} inputProps=${{ 'aria-label': t(k) }}>
-                    <${MenuItem} value="">${t('la_all')}<//><${MenuItem} value="ja">Ja<//><${MenuItem} value="nein">Nein<//><//>`
-                  : html`<${TextField} variant="standard" size="small" fullWidth value=${f[i]} id=${'conn-f-' + i}
-                    inputProps=${{ 'aria-label': t(k) }} onChange=${e => setFilter(i, e.target.value)} />`}
-              <//>`)}<//>
+              <${FilterHeadRow} cols=${CRCOLS} tools=${ctools} idPrefix="conn" labels=${CONN_ROW_COLS.map(k => t(k))} />
             <//>
             <${TableBody}>
               ${shown.map((r, k) => html`<${TableRow} key=${k} hover>
@@ -2821,19 +2843,13 @@ function RawDataTable({ go, row, rows: allRows, title, onBack, backLabel, node }
   const rows = useMemo(() => lineSet.size ? allRows.filter(r => lineSet.has(String(r[3]))) : allRows,
     [node, allRows]);
   const hot = node && node.dim ? [t(PUNCT_DIM_LABELS[node.dim] || node.dim), node.label] : null;
-  const [filters, setFilters] = useState({});
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(10);
 
-  const filtered = useMemo(() => {
-    const active = Object.entries(filters).filter(([, v]) => v && v.trim());
-    if (!active.length) return rows;
-    return rows.filter(r => active.every(([i, q]) =>
-      String(r[i] ?? '').toLowerCase().includes(q.trim().toLowerCase())));
-  }, [filters, rows]);
-
   const rtools = useTableTools();
-  const RCOLS = rows[0].map((_, i) => ({ get: r => r[i], text: r => r[i] }));
+  const RCOLS = rows[0].map((_, i) => ({ get: r => r[i], text: r => RAW_ENUM[i] ? r[i] : fmtDate(r[i], lang), options: RAW_ENUM[i] }));
+  React.useEffect(() => setPage(1), [rtools.filters]);
+  const filtered = useMemo(() => rows.filter(r => rowMatches(RCOLS, rtools, r)), [rows, rtools.filters, lang]);
   const sorted = useMemo(() => sortRows(filtered, RCOLS, rtools), [filtered, rtools.sort]);
   const shown = sorted.slice((page - 1) * perPage, page * perPage);
   const pages = Math.max(1, Math.ceil(filtered.length / perPage));
@@ -2857,21 +2873,8 @@ function RawDataTable({ go, row, rows: allRows, title, onBack, backLabel, node }
                   <${SortCell} key=${i} i=${i} tools=${rtools} sx=${{ whiteSpace: 'nowrap' }}>
                     ${RAW_COLS[i] ? t(RAW_COLS[i]) : String(i + 1)}<//>`)}
               <//>
-              <${TableRow}>
-                ${rows[0].map((_, i) => html`
-                  <${TableCell} key=${i} sx=${{ p: .5 }}>
-                    ${RAW_ENUM[i] ? html`
-                      <${FilterSelect} id=${'raw-f-' + i} minWidth=${120}
-                        label=${t(RAW_COLS[i])} value=${filters[i] || ''}
-                        onChange=${v => { setPage(1); setFilters(f => ({ ...f, [i]: v })); }}
-                        options=${RAW_ENUM[i].map(o => ({ value: o, label: cap(o) }))} />`
-                    : html`
-                      <${TextField} variant="standard" size="small" placeholder="…"
-                        value=${filters[i] || ''}
-                        onChange=${e => { setPage(1); setFilters(f => ({ ...f, [i]: e.target.value })); }}
-                        sx=${{ minWidth: 70 }} />`}
-                  <//>`)}
-              <//>
+              <${FilterHeadRow} cols=${RCOLS} tools=${rtools} idPrefix="raw"
+                labels=${rows[0].map((_, i) => RAW_COLS[i] ? t(RAW_COLS[i]) : String(i + 1))} />
             <//>
             <${TableBody}>
               ${shown.map((r, ri) => html`
