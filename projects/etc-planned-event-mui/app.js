@@ -368,7 +368,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const SRC_LABEL = { empathetic: 'Intelligent', library: 'Bibliothek', record: 'Aufnahme' };
 const STATE_OF = { standard: 'edited', empathetic: 'generated', library: 'library', record: 'rec' };
 const typeSummary = rows => TYPES.map(t => [t, rows.filter(r => r.type === t).length]).filter(x => x[1]).map(([t, n]) => n + ' × ' + t).join(', ');
-SH.stations = false; SH.bottom = 0;
+SH.stations = false; SH.bottom = 0; SH.intAll = false;   // 2026-12-10: the ELA-for-all checkbox is unplanned-only
 SH.tpl = { list: TYPES, pair: k => k ? TPL[k] : { de: '', en: '' }, daisy: k => k ? TPL[k].daisy : '' };
 SH.prompt = () => 'Linie U2. Bauarbeiten. Kein Halt – einseitig. Abschnitt: Mohrenstraße (MH) – Klosterstraße (Ko). '
   + 'Ersatzverkehr mit Bussen. Zeitraum: 21.10.–04.11.2026.';
@@ -469,7 +469,6 @@ function App() {
      the source): the copy icon turns the table into the target list. */
   const [copySrc, setCopySrc] = useState(null);
   const [copySel, setCopySel] = useState([]);
-  const [cp, setCp] = useState({ txt: true, int: true });
   const [flash, setFlash] = useState([]);
   /* Variant 2 · bulk (Ignat, 2026-12-09): checkboxes always; ticked rows → bulk bar */
   const [sel, setSel] = useState([]);
@@ -483,7 +482,7 @@ function App() {
   const groups = [['AKTIV', list.filter(m => m.active)], ['PAUSIERT', list.filter(m => !m.active)]].filter(g => g[1].length);
   const bulk = variant === 2;
   const src = !bulk && copySrc ? msgs.find(m => m.id === copySrc) : null;
-  const startCopy = m => { setCopySrc(m.id); setCopySel([]); setCp({ txt: true, int: true }); };
+  const startCopy = m => { setCopySrc(m.id); setCopySel([]); };
   const cancelCopy = () => { setCopySrc(null); setCopySel([]); };
   const picked = bulk ? sel : copySel, setPicked = bulk ? setSel : setCopySel;
   const toggleSel = id => setPicked(L => L.includes(id) ? L.filter(x => x !== id) : [...L, id]);
@@ -494,14 +493,12 @@ function App() {
   const relabel = (text, line) => (text || '').replace(/^U\d+:/, line + ':');
   const applyCopy = () => {
     if (!copySel.length) { setToast('Bitte mindestens eine Meldung auswählen.'); return; }
-    if (!cp.txt && !cp.int) { setToast('Bitte wählen, was übernommen wird.'); return; }
     const ids = copySel.slice();
+    // Ignat, 2026-12-10: planned events copy the texts (DAISY + ELA) only — intervals stay per message
     setMsgs(L => L.map(x => !ids.includes(x.id) ? x : { ...x, snap: null,
-      ...(cp.txt ? { daisy: relabel(src.daisy, x.line), de: relabel(src.de, x.line), en: relabel(src.en, x.line), source: src.source } : null),
-      ...(cp.int ? { daisyInterval: src.daisyInterval, elaInterval: src.elaInterval } : null) }));
+      daisy: relabel(src.daisy, x.line), de: relabel(src.de, x.line), en: relabel(src.en, x.line), source: src.source }));
     flashRows(ids);
-    const what = [cp.txt && 'Texte', cp.int && 'Intervalle'].filter(Boolean).join(' und ');
-    setToast(`${what} in ${ids.length === 1 ? '1 Meldung' : ids.length + ' Meldungen'} übernommen.`);
+    setToast(`Texte in ${ids.length === 1 ? '1 Meldung' : ids.length + ' Meldungen'} übernommen.`);
     cancelCopy();
   };
   const openEdit = rows => { fillSheet(rows); force(); };
@@ -605,12 +602,6 @@ function App() {
                   color=${all ? 'primary' : 'default'} variant=${all ? 'filled' : 'outlined'}
                   onClick=${() => setCopySel(L => all ? L.filter(id => !rows.some(r => r.id === id)) : [...new Set([...L, ...rows.map(r => r.id)])])} />`; })}
             <//>
-            <${Divider} orientation="vertical" flexItem />
-            <${Stack} direction="row" alignItems="center" id="copyWhat">
-              ${[['txt', 'Texte (DAISY + ELA)'], ['int', 'Intervalle']].map(([k, l]) => html`<${FormControlLabel} key=${k} label=${l}
-                sx=${{ mr: 1, '& .MuiFormControlLabel-label': { fontSize: 14 } }}
-                control=${html`<${Checkbox} size="small" id=${'cp-' + k} checked=${cp[k]} onChange=${e => setCp(c => ({ ...c, [k]: e.target.checked }))} />`} />`)}
-            <//>
             <${Box} sx=${{ flex: 1 }} />
             <${Button} onClick=${cancelCopy} id="copyCancel">Abbrechen<//>
             <${Button} variant="contained" id="copyApply" onClick=${applyCopy}>Überschreiben (${copySel.length})<//>
@@ -621,7 +612,7 @@ function App() {
                 ${bulk && sel.length ? html`
                 ${/* variant 2: ticked rows replace the header with the bulk actions (MUI "enhanced table" toolbar) */ ''}
                 <${TableRow} id="bulkBar" sx=${{ bgcolor: '#E3F2FD' }}>
-                  <${TableCell} padding="checkbox"><${Checkbox} id="selAll" checked=${sel.length === list.length}
+                  <${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}><${Checkbox} id="selAll" checked=${sel.length === list.length}
                     indeterminate=${sel.length < list.length} inputProps=${{ 'aria-label': 'Alle auswählen' }}
                     onChange=${e => setSel(e.target.checked ? list.map(m => m.id) : [])} /><//>
                   <${TableCell} colSpan=${6} sx=${{ py: .75 }}>
@@ -638,9 +629,9 @@ function App() {
                     <//>
                   <//>
                 <//>` : html`<${TableRow}>
-                  ${bulk ? html`<${TableCell} padding="checkbox"><${Checkbox} id="selAll" checked=${false} disabled=${!list.length}
+                  ${bulk ? html`<${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}><${Checkbox} id="selAll" checked=${false} disabled=${!list.length}
                     inputProps=${{ 'aria-label': 'Alle auswählen' }} onChange=${e => setSel(e.target.checked ? list.map(m => m.id) : [])} /><//>`
-                  : src ? html`<${TableCell} padding="checkbox">
+                  : src ? html`<${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}>
                     <${Checkbox} id="copyAll" checked=${targets.length > 0 && copySel.length === targets.length}
                       indeterminate=${copySel.length > 0 && copySel.length < targets.length} inputProps=${{ 'aria-label': 'Alle auswählen' }}
                       onChange=${e => setCopySel(e.target.checked ? targets.map(t => t.id) : [])} /><//>` : null}
@@ -658,11 +649,12 @@ function App() {
                     onClick=${src && !isSrc ? () => toggleSel(m.id) : undefined}
                     sx=${{ opacity: m.active || src ? 1 : .6, cursor: src && !isSrc ? 'pointer' : 'default',
                            bgcolor: isSrc ? '#FFF8E1' : flash.includes(m.id) ? '#E8F5E9' : undefined, transition: 'background-color .6s' }}>
-                  ${src || bulk ? html`<${TableCell} padding="checkbox">
+                  ${/* Ignat, 2026-12-10: the checkbox sits after the coloured type line */ ''}
+                  ${src || bulk ? html`<${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid', borderLeftColor: TYPE_COLOR[m.type] || '#9E9E9E' }}>
                     ${isSrc ? html`<${Chip} size="small" label="Quelle" color="warning" sx=${{ fontSize: 14, ml: .5 }} />`
                       : html`<${Checkbox} className="row-check" checked=${on} inputProps=${{ 'aria-label': 'Auswählen: ' + m.type + ' ' + m.stations }}
                           onClick=${e => e.stopPropagation()} onChange=${() => toggleSel(m.id)} />`}<//>` : null}
-                  <${TableCell} sx=${{ borderLeft: '4px solid', borderLeftColor: TYPE_COLOR[m.type] || '#9E9E9E', width: 120 }}>${m.type}<//>
+                  <${TableCell} sx=${{ ...(src || bulk ? null : { borderLeft: '4px solid', borderLeftColor: TYPE_COLOR[m.type] || '#9E9E9E' }), width: 120 }}>${m.type}<//>
                   <${TableCell} sx=${{ width: 70 }}><${LineBadge} line=${m.line} /><//>
                   <${TableCell} sx=${{ width: 140, whiteSpace: 'pre-line' }}>${m.stations.replace(/; /g, ';\n')}<//>
                   <${TableCell} sx=${{ width: 80 }}>${m.tracks}<//>

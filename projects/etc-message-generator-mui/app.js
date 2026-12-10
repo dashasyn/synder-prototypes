@@ -599,7 +599,7 @@ function Sheet() {
               onChange=${v => { S.intEla = v; rerender(); }} options=${ints(INTERVALS_ELA)} />
             ${/* Ignat, 2026-12-10 (BVG): keep it simple — one checkbox applies this ELA interval to every
                   announcement of the event on save. Not for DAISY (no interval choice there). */ ''}
-            ${SH.bulkN > 1 ? null : html`<${M.FormControlLabel} id="intAllLbl" sx=${{ mt: .5, mr: 0, alignItems: 'flex-start', '& .MuiFormControlLabel-label': { fontSize: 14, pt: '9px', lineHeight: 1.35 } }}
+            ${SH.bulkN > 1 || SH.intAll === false ? null : html`<${M.FormControlLabel} id="intAllLbl" sx=${{ mt: .5, mr: 0, alignItems: 'flex-start', '& .MuiFormControlLabel-label': { fontSize: 14, pt: '9px', lineHeight: 1.35 } }}
               control=${html`<${M.Checkbox} size="small" id="intAll" checked=${!!S.intAll} onChange=${e => { S.intAll = e.target.checked; S.dirty = true; rerender(); }} />`}
               label=${S.ui === 'de' ? 'Für alle Meldungen übernehmen' : 'Apply to all announcements'} />`}
           <//>
