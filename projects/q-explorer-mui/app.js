@@ -758,19 +758,59 @@ const cmpVals = (a, b) => {
   if (typeof x === 'number' && typeof y === 'number') return x - y;
   return String(x).localeCompare(String(y), 'de', { numeric: true });
 };
+/* Ignat, 2026-12-10, with a screenshot of ETC's other products: "We would
+   like to have this way." That is the MUI X data grid's column header: a
+   sort icon beside the label (⇅ when unsorted), and a ⋮ menu on hover with
+   Sortiere aufsteigend · Sortiere absteigend · Filter · Verbergen · Spalten
+   verwalten. It replaces the filter row under the headers. German menu
+   wording is from his screenshot; the filter panel and column manager use
+   MUI X's own deDE wording where I know it (see i18n.js). One filter at a
+   time, as in the MUI X community grid. Header alignment stays as it was —
+   with no filter row the right-aligned number headers no longer look off
+   (Ignat, same day: "In that case we don't need all left align"). */
 function useTableTools() {
   const [sort, setSort] = useState({ col: null, dir: 'asc' });
-  const [filters, setFilters] = useState({});
+  const [filter, setFilterRaw] = useState({ col: null, op: 'contains', value: '' });
+  const [hidden, setHidden] = useState([]);
+  const [menu, setMenu] = useState(null);     // { i, el }
+  const [panel, setPanel] = useState(null);   // { kind: 'filter' | 'columns', el }
   const onSort = c => setSort(s => s.col !== c ? { col: c, dir: 'asc' }
     : s.dir === 'asc' ? { col: c, dir: 'desc' } : { col: null, dir: 'asc' });
-  const setFilter = (c, v) => setFilters(f => ({ ...f, [c]: v }));
-  const active = Object.entries(filters).filter(([, v]) => v && v.trim());
-  return { sort, onSort, filters, setFilter, active, filtering: active.length > 0 };
+  const noValue = op => op === 'isEmpty' || op === 'isNotEmpty';
+  const filtering = filter.col !== null && (noValue(filter.op) || String(filter.value).trim() !== '');
+  return { sort, setSort, onSort, filter, setFilter: setFilterRaw, filtering, hidden, setHidden,
+           menu, setMenu, panel, setPanel, filters: filter };
 }
-const rowMatches = (cols, tools, item) => tools.active.every(([c, q]) => {
-  const v = String(cols[c].text(item) ?? '').toLowerCase(), want = q.trim().toLowerCase();
-  return cols[c].options ? v === want : v.includes(want);
-});
+const OPS_TEXT = ['contains', 'equals', 'startsWith', 'endsWith', 'isEmpty', 'isNotEmpty'];
+const OPS_NUM = ['=', '!=', '>', '>=', '<', '<=', 'isEmpty', 'isNotEmpty'];
+const opsFor = c => c.options ? ['is'] : (c.num ?? c.align === 'right') ? OPS_NUM : OPS_TEXT;
+const userNum = q => {
+  const s = String(q).trim().replace(/['’%\s]/g, '');
+  if (s.includes(':')) return sortVal(s);
+  if (s.includes(',')) return parseFloat(s.replace(/\./g, '').replace(',', '.'));
+  return (s.match(/\./g) || []).length > 1 ? parseFloat(s.replace(/\./g, '')) : parseFloat(s);
+};
+const rowMatches = (cols, tools, item) => {
+  const f = tools.filter;
+  if (!tools.filtering || !cols[f.col]) return true;
+  const c = cols[f.col];
+  const txt = String(c.text(item) ?? '').trim();
+  const empty = txt === '' || txt === '—' || txt === 'N/A';
+  if (f.op === 'isEmpty') return empty;
+  if (f.op === 'isNotEmpty') return !empty;
+  const v = txt.toLowerCase(), q = String(f.value).trim().toLowerCase();
+  switch (f.op) {
+    case 'is': case 'equals': return v === q;
+    case 'startsWith': return v.startsWith(q);
+    case 'endsWith': return v.endsWith(q);
+    case 'contains': return v.includes(q);
+    default: {
+      const a = sortVal(c.get(item)), n = userNum(q);
+      if (typeof a !== 'number' || isNaN(n)) return false;
+      return { '=': a === n, '!=': a !== n, '>': a > n, '>=': a >= n, '<': a < n, '<=': a <= n }[f.op];
+    }
+  }
+};
 const sortRows = (list, cols, tools) => {
   const { col, dir } = tools.sort;
   if (col === null || !cols[col]) return list;
@@ -785,57 +825,149 @@ function shapeTree(node, kidsKey, cols, tools, isRoot = true) {
   const all = node[kidsKey] || [];
   const kept = all.map(k => shapeTree(k, kidsKey, cols, tools, false)).filter(k => k._keep);
   const self = !tools.filtering || rowMatches(cols, tools, node);
-  const loose = { ...tools, active: [], filtering: false };
+  const loose = { ...tools, filtering: false };
   const use = tools.filtering && self && !kept.length
     ? all.map(k => shapeTree(k, kidsKey, cols, loose, false)) : kept;
   return { ...node, [kidsKey]: sortRows(use, cols, tools), _keep: isRoot || self || kept.length > 0 };
 }
-/** a sortable header cell */
+/** a header cell: label, sort icon, ⋮ column menu */
 function SortCell({ i, tools, align, sx, children, id }) {
+  const { t } = useT();
   const on = tools.sort.col === i;
-  return html`<${TableCell} align=${align} sx=${sx} id=${id} sortDirection=${on ? tools.sort.dir : false}>
-    <${M.TableSortLabel} active=${on} direction=${on ? tools.sort.dir : 'asc'} className="col-sort"
-      data-col=${i} onClick=${() => tools.onSort(i)}>${children}<//>
+  const filtered = tools.filtering && tools.filter.col === i;
+  const menuOpen = tools.menu && tools.menu.i === i;
+  const right = align === 'right';
+  return html`<${TableCell} align=${align} id=${id} sortDirection=${on ? tools.sort.dir : false}
+      className="col-head" data-col=${i}
+      sx=${{ ...(sx || {}), '&:hover .col-menu-btn, & .col-menu-btn.open, & .col-menu-btn:focus-visible': { opacity: 1 } }}>
+    <${Box} sx=${{ display: 'flex', alignItems: 'center', gap: .25, flexDirection: right ? 'row-reverse' : 'row' }}>
+      <${Box} component="span" role="button" tabIndex=${0} className="col-sort" data-col=${i}
+        aria-label=${t('col_sort_by').replace('{col}', typeof children === 'string' ? children : '')}
+        onClick=${() => tools.onSort(i)}
+        onKeyDown=${e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tools.onSort(i); } }}
+        sx=${{ display: 'inline-flex', alignItems: 'center', gap: .25, cursor: 'pointer', userSelect: 'none',
+               flexDirection: right ? 'row-reverse' : 'row', textAlign: align || 'left' }}>
+        <span>${children}</span>
+        <${Box} component="span" className="col-sort-icon" sx=${{ display: 'inline-flex' }}>
+          <${Icon} sx=${{ fontSize: 18, color: on ? 'text.primary' : 'text.disabled' }}>
+            ${on ? (tools.sort.dir === 'asc' ? 'arrow_upward' : 'arrow_downward') : 'unfold_more'}<//><//>
+      <//>
+      ${filtered && html`<${Tooltip} title=${t('col_filter_active')}>
+        <${IconButton} size="small" className="col-filter-ind" aria-label=${t('col_filter_active')}
+          onClick=${e => tools.setPanel({ kind: 'filter', el: e.currentTarget.closest('th') })}>
+          <${Icon} sx=${{ fontSize: 18, color: 'primary.main' }}>filter_alt<//><//><//>`}
+      <${Box} sx=${{ flex: 1 }} />
+      <${IconButton} size="small" className=${'col-menu-btn' + (menuOpen ? ' open' : '')} data-col=${i}
+        aria-label=${t('col_menu')} aria-haspopup="menu" aria-expanded=${!!menuOpen}
+        onClick=${e => tools.setMenu({ i, el: e.currentTarget })}
+        sx=${{ opacity: 0, transition: 'opacity .15s' }}>
+        <${Icon} sx=${{ fontSize: 18 }}>more_vert<//><//>
+    <//>
   <//>`;
 }
-/** The column filters, as production draws them (Ignat, 2026-12-10, with a
-    screenshot of the real raw-data table): inside the header, directly under
-    each label with no line between, an underlined field whose placeholder
-    names the column — "Nach Tag der Fahrt filtern…". A column with a fixed
-    set of values (ja/nein, direction) gets a select with the same placeholder
-    and its arrow. Kept as its own <tr> so every table can use it, but the
-    rule below removes the divider so label and filter read as one cell. */
-const FILTER_HEAD_CSS = {
-  '.MuiTableRow-root:has(+ .col-filter-row) > .MuiTableCell-head': { borderBottom: 0, paddingBottom: 2 },
-  '.col-filter-row > .MuiTableCell-head': { paddingTop: 0, verticalAlign: 'top' },
-  '.col-filter .MuiInputBase-input::placeholder, .col-filter-empty': { color: 'rgba(0,0,0,0.6)', opacity: 1 },
-  '.col-filter-row .MuiInputBase-root': { fontSize: 14, fontWeight: 400 },
-};
+/** the column menu, the filter panel and the column manager for one table;
+    also hides the columns switched off (by position, so every row follows) */
 function FilterHeadRow({ cols, tools, lead = 0, trail = 0, labels, idPrefix }) {
   const { t } = useT();
-  const ph = i => t('col_filter_by').replace('{col}', labels ? labels[i] : '');
-  return html`<${TableRow} className="col-filter-row">
-    <${M.GlobalStyles} styles=${FILTER_HEAD_CSS} />
-    ${Array.from({ length: lead }, (_, k) => html`<${TableCell} key=${'l' + k} />`)}
-    ${cols.map((c, i) => html`<${TableCell} key=${i} sx=${c.sx}>
-      ${c.options ? html`
-        <${Select} variant="standard" fullWidth displayEmpty className="col-filter"
-          id=${idPrefix + '-f-' + i} value=${tools.filters[i] || ''}
-          inputProps=${{ 'aria-label': ph(i) }}
-          renderValue=${v => v ? cap(v) : html`<span className="col-filter-empty">${ph(i)}</span>`}
-          onChange=${e => tools.setFilter(i, e.target.value)} sx=${{ minWidth: 110 }}>
-          <${MenuItem} value=""><em>${t('la_all')}</em><//>
-          ${c.options.map(o => html`<${MenuItem} key=${o} value=${o}>${cap(o)}<//>`)}
-        <//>` : html`
-        <${TextField} variant="standard" size="small" fullWidth placeholder=${ph(i)} className="col-filter"
-          id=${idPrefix + '-f-' + i} value=${tools.filters[i] || ''}
-          inputProps=${{ 'aria-label': ph(i), title: ph(i) }}
-          onChange=${e => tools.setFilter(i, e.target.value)} sx=${{ minWidth: 110 }} />`}
-    <//>`)}
-    ${Array.from({ length: trail }, (_, k) => html`<${TableCell} key=${'t' + k} />`)}
+  const ref = React.useRef(null);
+  const tableId = idPrefix + '-tt';
+  React.useEffect(() => { const tb = ref.current && ref.current.closest('table'); if (tb) tb.dataset.tt = tableId; }, []);
+  const lbl = i => (labels && labels[i]) || String(i + 1);
+  const m = tools.menu, pnl = tools.panel, f = tools.filter;
+  const closeMenu = () => tools.setMenu(null);
+  const visibleCount = cols.length - tools.hidden.length;
+  const hideCss = tools.hidden.length ? { [tools.hidden.map(i => `table[data-tt="${tableId}"] tr > :nth-child(${lead + i + 1})`).join(', ')]: { display: 'none' } } : {};
+  const fc = f.col !== null ? cols[f.col] : null;
+  const setF = patch => tools.setFilter(x => ({ ...x, ...patch }));
+  const openFilter = i => {
+    const th = ref.current && ref.current.closest('table').querySelector(`thead th.col-head[data-col="${i}"]`);
+    if (f.col !== i) tools.setFilter({ col: i, op: opsFor(cols[i])[0], value: '' });
+    tools.setPanel({ kind: 'filter', el: th });
+  };
+  return html`<${TableRow} ref=${ref} className="col-tools-row" sx=${{ display: 'none' }}>
+    <td>
+    <${M.GlobalStyles} styles=${hideCss} />
+    <${Menu} open=${!!m} anchorEl=${m && m.el} onClose=${closeMenu} id=${idPrefix + '-col-menu'}
+      MenuListProps=${{ dense: false, sx: { minWidth: 240 } }}>
+      <${MenuItem} id=${idPrefix + '-menu-asc'} onClick=${() => { tools.setSort({ col: m.i, dir: 'asc' }); closeMenu(); }}>
+        <${M.ListItemIcon}><${Icon}>arrow_upward<//><//><${ListItemText}>${t('col_sort_asc')}<//><//>
+      <${MenuItem} id=${idPrefix + '-menu-desc'} onClick=${() => { tools.setSort({ col: m.i, dir: 'desc' }); closeMenu(); }}>
+        <${M.ListItemIcon}><${Icon}>arrow_downward<//><//><${ListItemText}>${t('col_sort_desc')}<//><//>
+      ${m && tools.sort.col === m.i && html`<${MenuItem} id=${idPrefix + '-menu-unsort'}
+          onClick=${() => { tools.setSort({ col: null, dir: 'asc' }); closeMenu(); }}>
+        <${M.ListItemIcon}><${Icon}>unfold_more<//><//><${ListItemText}>${t('col_unsort')}<//><//>`}
+      <${Divider} />
+      <${MenuItem} id=${idPrefix + '-menu-filter'} onClick=${() => { const i = m.i; closeMenu(); openFilter(i); }}>
+        <${M.ListItemIcon}><${Icon}>filter_alt<//><//><${ListItemText}>${t('col_filter')}<//><//>
+      <${Divider} />
+      <${MenuItem} id=${idPrefix + '-menu-hide'} disabled=${visibleCount <= 1}
+        onClick=${() => { const i = m.i; closeMenu(); tools.setHidden(h => [...h, i]);
+                          if (tools.sort.col === i) tools.setSort({ col: null, dir: 'asc' });
+                          if (f.col === i) tools.setFilter({ col: null, op: 'contains', value: '' }); }}>
+        <${M.ListItemIcon}><${Icon}>visibility_off<//><//><${ListItemText}>${t('col_hide')}<//><//>
+      <${MenuItem} id=${idPrefix + '-menu-columns'} onClick=${() => {
+          const th = m.el.closest('th'); closeMenu(); tools.setPanel({ kind: 'columns', el: th }); }}>
+        <${M.ListItemIcon}><${Icon}>view_column<//><//><${ListItemText}>${t('col_manage')}<//><//>
+    <//>
+
+    <${M.Popover} open=${!!pnl && pnl.kind === 'filter'} anchorEl=${pnl && pnl.el} onClose=${() => tools.setPanel(null)}
+      anchorOrigin=${{ vertical: 'bottom', horizontal: 'left' }} id=${idPrefix + '-filter-panel'}>
+      ${fc && html`<${Stack} direction="row" spacing=${2} alignItems="flex-end" sx=${{ p: 2, pr: 1.5 }}>
+        <${Tooltip} title=${t('col_filter_delete')}>
+          <${IconButton} id=${idPrefix + '-filter-delete'} aria-label=${t('col_filter_delete')} sx=${{ mb: .25 }}
+            onClick=${() => { tools.setFilter({ col: null, op: 'contains', value: '' }); tools.setPanel(null); }}>
+            <${Icon}>close<//><//><//>
+        <${FormControl} variant="standard" sx=${{ minWidth: 180 }}>
+          <${InputLabel} id=${idPrefix + '-fp-col-l'}>${t('col_fp_columns')}<//>
+          <${Select} labelId=${idPrefix + '-fp-col-l'} id=${idPrefix + '-fp-col'} value=${f.col}
+            onChange=${e => tools.setFilter({ col: e.target.value, op: opsFor(cols[e.target.value])[0], value: '' })}>
+            ${cols.map((c, i) => tools.hidden.includes(i) ? null : html`<${MenuItem} key=${i} value=${i}>${lbl(i)}<//>`)}
+          <//><//>
+        <${FormControl} variant="standard" sx=${{ minWidth: 150 }}>
+          <${InputLabel} id=${idPrefix + '-fp-op-l'}>${t('col_fp_operator')}<//>
+          <${Select} labelId=${idPrefix + '-fp-op-l'} id=${idPrefix + '-fp-op'} value=${f.op}
+            onChange=${e => setF({ op: e.target.value })}>
+            ${opsFor(fc).map(o => html`<${MenuItem} key=${o} value=${o}>${t('col_op_' + ({ '=': 'eq', '!=': 'ne', '>': 'gt', '>=': 'ge', '<': 'lt', '<=': 'le' }[o] || o))}<//>`)}
+          <//><//>
+        ${f.op === 'isEmpty' || f.op === 'isNotEmpty' ? html`<${Box} sx=${{ minWidth: 190 }} />`
+          : fc.options ? html`<${FormControl} variant="standard" sx=${{ minWidth: 190 }}>
+              <${InputLabel} id=${idPrefix + '-fp-val-l'}>${t('col_fp_value')}<//>
+              <${Select} labelId=${idPrefix + '-fp-val-l'} id=${idPrefix + '-fp-value'} value=${f.value}
+                onChange=${e => setF({ value: e.target.value })}>
+                ${fc.options.map(o => html`<${MenuItem} key=${o} value=${o}>${cap(o)}<//>`)}
+              <//><//>`
+          : html`<${TextField} variant="standard" id=${idPrefix + '-fp-value'} label=${t('col_fp_value')} autoFocus
+              placeholder=${t('col_fp_value_ph')} value=${f.value} sx=${{ minWidth: 190 }}
+              InputLabelProps=${{ shrink: true }}
+              onChange=${e => setF({ value: e.target.value })} />`}
+      <//>`}
+    <//>
+
+    <${M.Popover} open=${!!pnl && pnl.kind === 'columns'} anchorEl=${pnl && pnl.el} onClose=${() => tools.setPanel(null)}
+      anchorOrigin=${{ vertical: 'bottom', horizontal: 'left' }} id=${idPrefix + '-columns-panel'}>
+      <${Box} sx=${{ py: 1, minWidth: 260, maxHeight: 420, overflowY: 'auto' }}>
+        ${cols.map((c, i) => html`<${Box} key=${i} sx=${{ px: 2 }}>
+          <${FormControlLabel} sx=${{ m: 0, width: '100%' }} className="col-manage-item"
+            control=${html`<${Checkbox} size="small" checked=${!tools.hidden.includes(i)}
+              disabled=${!tools.hidden.includes(i) && visibleCount <= 1}
+              onChange=${() => tools.setHidden(h => h.includes(i) ? h.filter(x => x !== i) : [...h, i])} />`}
+            label=${html`<${Typography} variant="body2">${lbl(i)}<//>`} />
+        <//>`)}
+      <//>
+      <${Divider} />
+      <${Stack} direction="row" justifyContent="space-between" alignItems="center" sx=${{ px: 2, py: 1 }}>
+        <${FormControlLabel} sx=${{ m: 0 }}
+          control=${html`<${Checkbox} size="small" id=${idPrefix + '-columns-all'} checked=${!tools.hidden.length}
+            indeterminate=${tools.hidden.length > 0 && visibleCount > 1}
+            onChange=${() => tools.setHidden(h => h.length ? [] : cols.map((_, i) => i).slice(1))} />`}
+          label=${html`<${Typography} variant="body2">${t('col_show_hide_all')}<//>`} />
+        <${Button} size="small" id=${idPrefix + '-columns-reset'} disabled=${!tools.hidden.length}
+          onClick=${() => tools.setHidden([])}>${t('col_reset')}<//>
+      <//>
+    <//>
+    </td>
   <//>`;
 }
-// an option filter matches the whole value; a text filter matches part of it
 /* Betriebstag in the mock records is a weekday (Mo…So); production shows
    the operating DAY. Relabelled to the dates of the evaluation's own period. */
 const periodStart = row => {
@@ -2022,7 +2154,7 @@ function ConnRows({ go, row, node, reduce }) {
   const [page, setPage] = useState(1);
   const ctools = useTableTools();
   const CRCOLS = CONN_ROW_COLS.map((_, i) => ({ get: r => r[i], text: r => i === 0 ? fmtDate(r[i], lang) : String(r[i]),
-    options: i >= 11 ? ['ja', 'nein'] : undefined }));
+    options: i >= 11 ? ['ja', 'nein'] : undefined, num: i >= 5 && i < 11 }));
   React.useEffect(() => setPage(1), [ctools.filters]);
   const rows = tableRows(all, CRCOLS, ctools);
   const pages = Math.max(1, Math.ceil(rows.length / pp));
@@ -3097,7 +3229,7 @@ function Ausfallmaske({ go, row, tuId, day }) {
   const counts = MASK_CAUSES.map(([k, lbl, color]) => ({ key: k, label: t(lbl), color,
     n: inWindow.filter(x => x.cause === k).length }));
   const mtools = useTableTools();
-  const MCOLS = MASK_COLS.map((_, k) => ({ get: x => x.r[k], text: x => k === 0 ? fmtDate(x.r[k], lang) : String(x.r[k] ?? '') }));
+  const MCOLS = MASK_COLS.map((_, k) => ({ get: x => x.r[k], text: x => k === 0 ? fmtDate(x.r[k], lang) : String(x.r[k] ?? ''), num: k === 11 }));
   React.useEffect(() => setPage(1), [mtools.filters]);
   const rows = tableRows(cause ? inWindow.filter(x => x.cause === cause) : inWindow, MCOLS, mtools);
   const pages = Math.max(1, Math.ceil(rows.length / pp));
@@ -3501,8 +3633,8 @@ function ReportLineAnalysis({ go, row }) {
     { key: 'la_col_line', get: x => x.r.line.id, text: x => `(${x.r.line.id}) ${x.r.line.name}` },
     { key: 'la_col_stop', get: x => x.s[1], text: x => x.s[0] + ' ' + x.s[1] },
     { key: 'la_arrdep', get: x => x.pt.kind, text: x => t(x.pt.kind === 'arr' ? 'la_arr' : 'la_dep') },
-    ...['avg', 'q5', 'q50', 'q95'].map(k => ({ key: 'la_' + k, get: x => x.pt.v[k], text: x => laHms(x.pt.v[k]) })),
-    { key: 'la_col_count', get: x => x.r.line.n, text: x => String(x.r.line.n) },
+    ...['avg', 'q5', 'q50', 'q95'].map(k => ({ key: 'la_' + k, get: x => x.pt.v[k], text: x => laHms(x.pt.v[k]), num: true })),
+    { key: 'la_col_count', get: x => x.r.line.n, text: x => String(x.r.line.n), num: true },
   ];
   const fields = laParamFields(t, lang, row);
   const showDeptime = tab === 0 || tab === 3;
