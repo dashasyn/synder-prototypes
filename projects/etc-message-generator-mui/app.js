@@ -581,12 +581,12 @@ function Sheet() {
         <${Stack} id="msgRow" direction="row" spacing=${2} alignItems="stretch" sx=${{ mt: 2.5 }}>
           <${Stack} direction="row" spacing=${2} alignItems="stretch" sx=${{ flex: 1, minWidth: 0 }}>
             <${MessageBox} l="de" />
-            ${S.source === 'standard' ? html`<${Stack} id="midCol" spacing=${.5} alignItems="center" sx=${{ pt: 2.5, flexShrink: 0 }}>
+            ${/* Ignat, 2026-12-10: no 文A icon — a "DE → EN" text button; also for Intelligent */ ''}
+            ${S.source === 'standard' || S.source === 'empathetic' ? html`<${Stack} id="midCol" spacing=${.5} alignItems="center" sx=${{ pt: 2.5, flexShrink: 0 }}>
               <${M.Tooltip} title=${t('trBtn')} placement="top" disableInteractive>
-                <${IconButton} id="btnTranslate" aria-label=${t('trBtn')} onClick=${translateDe}
-                  color=${S.enOutdated ? 'primary' : 'default'}
-                  sx=${S.enOutdated ? { bgcolor: 'rgba(33,150,243,.12)' } : null}>
-                  ${S.translating ? html`<${M.CircularProgress} id="trSpin" size=${18} />` : html`<${Icon} sx=${{ fontSize: 22 }}>translate<//>`}<//>
+                <${Button} id="btnTranslate" aria-label=${t('trBtn')} onClick=${translateDe} variant=${S.enOutdated ? 'contained' : 'outlined'}
+                  sx=${{ minWidth: 0, px: 1, whiteSpace: 'nowrap' }}>
+                  ${S.translating ? html`<${M.CircularProgress} id="trSpin" size=${16} color="inherit" />` : 'DE → EN'}<//>
               <//>
               ${changedFromStandard() ? html`<${M.Tooltip} title=${t('rsBtn')} placement="bottom" disableInteractive>
                 <${IconButton} id="btnRestore" aria-label=${t('rsBtn')} onClick=${restoreStandard}><${Icon} sx=${{ fontSize: 22 }}>restart_alt<//><//>
@@ -594,9 +594,14 @@ function Sheet() {
             <//>` : null}
             <${MessageBox} l="en" />
           <//>
-          <${Box}>
-            <${Pick} id="intEla" label=${t('interval')} width=${SH.bulkN > 1 ? 150 : 126} emptyLabel=${SH.bulkN > 1 ? (S.ui === 'de' ? 'Nicht ändern' : "Don't change") : null} value=${S.intEla}
+          <${Box} sx=${{ width: 170, flexShrink: 0 }}>
+            <${Pick} id="intEla" label=${t('interval')} width=${170} emptyLabel=${SH.bulkN > 1 ? (S.ui === 'de' ? 'Nicht ändern' : "Don't change") : null} value=${S.intEla}
               onChange=${v => { S.intEla = v; rerender(); }} options=${ints(INTERVALS_ELA)} />
+            ${/* Ignat, 2026-12-10 (BVG): keep it simple — one checkbox applies this ELA interval to every
+                  announcement of the event on save. Not for DAISY (no interval choice there). */ ''}
+            ${SH.bulkN > 1 ? null : html`<${M.FormControlLabel} id="intAllLbl" sx=${{ mt: .5, mr: 0, alignItems: 'flex-start', '& .MuiFormControlLabel-label': { fontSize: 14, pt: '9px', lineHeight: 1.35 } }}
+              control=${html`<${M.Checkbox} size="small" id="intAll" checked=${!!S.intAll} onChange=${e => { S.intAll = e.target.checked; S.dirty = true; rerender(); }} />`}
+              label=${S.ui === 'de' ? 'Für alle Meldungen übernehmen' : 'Apply to all announcements'} />`}
           <//>
         <//>
         <${AudioRow} />
@@ -670,7 +675,6 @@ function Root() {
       <${Sheet} />
       <${PageDialog} />
       <${UnsavedDialog} />
-      ${typeof IntervalDialog === 'function' ? html`<${IntervalDialog} />` : null}
       <${Presenter} />
       <${Dialog} open=${!!confirm} onClose=${() => setConfirm(null)}>
         <${DialogContent}><${DialogContentText}>${confirm ? confirm.text : ''}<//><//>

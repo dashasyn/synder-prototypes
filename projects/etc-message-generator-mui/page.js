@@ -111,8 +111,8 @@ window.PG = PG;
 let pageDialog = () => {};
 
 const KIND_EN = { Ortspunkt: 'Location', Zulauf: 'Approaching', Fahrzeug: 'Vehicle' };
-const SRC_EN = { standard: 'Standard', empathetic: 'Empathetic', library: 'Library', record: 'Record' };
-const SRC_DE = { standard: 'Standard', empathetic: 'Empathisch', library: 'Bibliothek', record: 'Aufnahme' };
+const SRC_EN = { standard: 'Standard', empathetic: 'Intelligent', library: 'Library', record: 'Record' };
+const SRC_DE = { standard: 'Standard', empathetic: 'Intelligent', library: 'Bibliothek', record: 'Aufnahme' };
 
 /* ── open / save / close the sheet for one row ───────────────────── */
 function openRow(id) {
@@ -134,7 +134,7 @@ function openRow(id) {
     if (r.daisy !== plainDaisy(r.typ)) { S.daisy = r.daisy; S.daisyCustom = true; }
   }
   S.intDaisy = r.dInt; S.intEla = r.eInt;
-  S.dirty = false; PG.open = id; rerender();
+  S.intAll = false; S.dirty = false; PG.open = id; rerender();
 }
 function closeSheet() { stopPlay(); S.dirty = false; PG.open = null; rerender(); }
 /* Ignat, 2026-12-05: ELA text changed by hand and not saved → ask before the sheet closes
@@ -162,7 +162,14 @@ afterSave = () => {
   const r = PG.rows.find(x => x.id === PG.open); if (!r) return;
   r.src = S.source; r.de = S.msg.de.text; r.en = S.msg.en.text; r.daisy = S.daisy.replace(/[{}]/g, ''); r.dInt = S.intDaisy; r.eInt = S.intEla;
   r.snap = JSON.parse(JSON.stringify(Object.fromEntries(SNAP_KEYS.map(k => [k, S[k]]))));
-  S.dirty = false; PG.open = null; PG.flash = r.id; setTimeout(() => { PG.flash = null; rerender(); }, 2400);
+  if (S.intAll && S.intEla) {   // "Für alle Meldungen übernehmen": every announcement in this tab
+    const all = PG.rows.filter(x => x.where === r.where);
+    all.forEach(x => { x.eInt = S.intEla; if (x.snap) x.snap.intEla = S.intEla; });
+    PG.copied = all.map(x => x.id); setTimeout(() => { PG.copied = []; rerender(); }, 2500);
+    setTimeout(() => toast(L2(`Gespeichert. ELA-Intervall ${S.intEla} für alle ${all.length} Meldungen übernommen.`,
+                              `Saved. ELA interval ${S.intEla} applied to all ${all.length} announcements.`)), 0);
+  }
+  S.intAll = false; S.dirty = false; PG.open = null; PG.flash = r.id; setTimeout(() => { PG.flash = null; rerender(); }, 2400);
 };
 
 /* ── page actions ────────────────────────────────────────────────── */
@@ -291,7 +298,7 @@ function MessageCard() {
   const kinds = ['Ortspunkt', 'Zulauf', 'Fahrzeug'].map(k => [k, targets.filter(r => r.kind === k)]).filter(x => x[1].length);
   /* Ignat, 2026-12-10: unplanned events — bulk changes only the intervals (checkboxes always,
      ticked rows → "n ausgewählt · Intervall ändern"). Texts are edited one message at a time. */
-  const bulk = PG.tab !== 'beendet' && rows.length > 0, nB = PG.sel.length;
+  const bulk = false, nB = 0;   // 2026-12-10 (BVG): bulk intervals replaced by "Für alle Meldungen übernehmen" in the sheet
   const cols = copying || bulk ? 8 : 7, nSel = PG.copySel.length;
   const group = (g, label) => { const rs = rows.filter(r => r.group === g); return rs.length ? html`
     <${TableRow} key=${'g' + g} className="grp"><${TableCell} colSpan=${cols} sx=${{ bgcolor: '#F5F5F5', fontWeight: 500, color: 'text.secondary', py: .75, fontSize: 14, textTransform: 'uppercase' }}>${label}<//><//>
@@ -437,41 +444,6 @@ function EventPage() {
     <${Icon} sx=${{ fontSize: 22 }}>notifications<//>
     <span>${L2('Ein Vorfall erfordert Aufmerksamkeit', 'An incident needs attention')}</span>
     <${Button} variant="contained" sx=${{ bgcolor: '#fff', color: '#C0392B', '&:hover': { bgcolor: '#FBE9E7' } }}>${L2('Liste anzeigen', 'Show list')}<//>
-  <//>`;
-}
-
-function IntervalDialog() {
-  const dlg = PG.intDlg, [d, setD] = useState(''), [e, setE] = useState('');
-  React.useEffect(() => { if (dlg) { setD(dlg.d); setE(dlg.e); } }, [dlg]);
-  const close = () => { PG.intDlg = null; rerender(); };
-  const apply = () => { const ids = PG.sel.slice();
-    PG.rows.forEach(r => { if (!ids.includes(r.id)) return; if (d) r.dInt = d; if (e) r.eInt = e;
-      if (r.snap) { if (d) r.snap.intDaisy = d; if (e) r.snap.intEla = e; } });
-    PG.copied = ids; setTimeout(() => { PG.copied = []; rerender(); }, 2500);
-    PG.sel = []; PG.intDlg = null;
-    toast(L2(`Intervall in ${ids.length === 1 ? '1 Meldung' : ids.length + ' Meldungen'} geändert.`, `Interval changed in ${ids.length} message${ids.length === 1 ? '' : 's'}.`));
-    rerender(); };
-  const keep = L2('Nicht ändern', "Don't change");
-  const field = (id, label, v, set, opts) => html`<${FormControl} fullWidth>
-    <${InputLabel} id=${id + '-l'} shrink>${label}<//>
-    <${Select} id=${id} labelId=${id + '-l'} label=${label} value=${v} displayEmpty notched onChange=${ev => set(ev.target.value)} renderValue=${x => x || keep}>
-      <${MenuItem} value="">${keep}<//>
-      ${opts.map(o => html`<${MenuItem} key=${o} value=${o}>${o}<//>`)}
-    <//>
-  <//>`;
-  return html`<${Dialog} open=${!!dlg} onClose=${close} id="intDialog" PaperProps=${{ sx: { width: 440 } }}>
-    <${DialogTitle} sx=${{ fontSize: 20 }}>${L2('Intervall ändern', 'Change interval')}<//>
-    <${DialogContent}>
-      <${DialogContentText} sx=${{ fontSize: 14, mb: 2 }}>${L2('Gilt für', 'Applies to')} ${PG.sel.length} ${L2(PG.sel.length === 1 ? 'Meldung' : 'Meldungen', PG.sel.length === 1 ? 'message' : 'messages')}.<//>
-      <${Stack} spacing=${2}>
-        ${field('intD', L2('DAISY-Intervall', 'DAISY interval'), d, setD, INTERVALS_DAISY)}
-        ${field('intE', L2('ELA-Intervall', 'ELA interval'), e, setE, INTERVALS_ELA)}
-      <//>
-    <//>
-    <${DialogActions}>
-      <${Button} onClick=${close} id="intCancel">${L2('Abbrechen', 'Cancel')}<//>
-      <${Button} variant="contained" id="intApply" onClick=${apply}>${L2('Übernehmen', 'Apply')}<//>
-    <//>
   <//>`;
 }
 

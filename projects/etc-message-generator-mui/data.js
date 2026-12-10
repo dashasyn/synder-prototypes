@@ -48,8 +48,8 @@ const I18N = {
                 en: 'Predefined system message for this event. No generation — editable by hand if needed.' },
   srcLib:     { de: 'Bereits freigegebene Meldung aus der Bibliothek übernehmen — keine Generierung.',
                 en: 'Reuse an already approved message from the library — no generation.' },
-  srcEmp:     { de: 'Empathisch formulierte Meldung aus Prompt und Zusatzangaben. ELA GENERIEREN liefert bei jedem Klick eine andere Formulierung.',
-                en: 'An empathetically worded message from the prompt and the additional details. Each click on GENERATE ELA returns a different wording.' },
+  srcEmp:     { de: 'Intelligent formulierte Meldung aus Prompt und Zusatzangaben. ELA GENERIEREN liefert bei jedem Klick eine andere Formulierung.',
+                en: 'An intelligently worded message from the prompt and the additional details. Each click on GENERATE ELA returns a different wording.' },
   srcRec:     { de: 'Menschlich eingesprochene Datei. Kein generierter Text, keine Sprachsynthese.',
                 en: 'Human-recorded file. No generated text, no speech synthesis.' },
   libHint:    { de: 'Text und Audio kommen aus der Bibliothek.',
@@ -61,7 +61,7 @@ const I18N = {
 
   stNone:     { de: 'Kein Text',                            en: 'No text' },
   stStd:      { de: 'Vordefinierter Systemtext',            en: 'Predefined system message' },
-  stGen:      { de: 'Generiert · empathisch',               en: 'Generated · empathetic' },
+  stGen:      { de: 'Generiert · intelligent',              en: 'Generated · intelligent' },
   stVariant:  { de: 'Variante',                             en: 'Variant' },
   stEdited:   { de: 'Manuell bearbeitet',                   en: 'Edited by hand' },
   stLib:      { de: 'Aus Bibliothek',                       en: 'From library' },
@@ -117,7 +117,7 @@ const I18N = {
 
 const SOURCES = [
   { id: 'standard',   de: 'Standard',   en: 'Standard'   },
-  { id: 'empathetic', de: 'Empathisch', en: 'Empathetic' },   // Ignat, 2026-10-22: Empathisch second, Bibliothek last
+  { id: 'empathetic', de: 'Intelligent', en: 'Intelligent' },   // Ignat, 2026-10-22: second, Bibliothek last · 2026-12-10: renamed from Empathisch
   { id: 'record',     de: 'Aufnahme',   en: 'Record'     },
   { id: 'library',    de: 'Bibliothek', en: 'Library'    }
 ];

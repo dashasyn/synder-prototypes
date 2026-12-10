@@ -13,7 +13,7 @@
    simplified drawing of the production one. All data is sample data taken
    from the screenshots.
    ════════════════════════════════════════════════════════════════════ */
-/* ── 2026-12-09 merge (Ignat): the ELA side sheet from etc-message-generator-mui (Empathisch,
+/* ── 2026-12-09 merge (Ignat): the ELA side sheet from etc-message-generator-mui (Intelligent — was Empathisch,
    translate DE → EN, restore, unsaved popup, audio on save) replaces this page's own sheet —
    loaded from ../etc-message-generator-mui/{data,app}.js, driven through its SH hooks.
    Copying exists only for planned events, so it lives here:
@@ -365,7 +365,7 @@ window.PG = PGp;
 const SNAP_KEYS = ['typ', 'source', 'tpl', 'zusatz', 'emotion', 'voice', 'daisy', 'daisyCustom', 'variant', 'libId', 'recId', 'srcName',
   'pairOff', 'zusatzTranslated', 'msg', 'enOutdated', 'audio', 'intDaisy', 'intEla'];
 const clone = x => JSON.parse(JSON.stringify(x));
-const SRC_LABEL = { empathetic: 'Empathisch', library: 'Bibliothek', record: 'Aufnahme' };
+const SRC_LABEL = { empathetic: 'Intelligent', library: 'Bibliothek', record: 'Aufnahme' };
 const STATE_OF = { standard: 'edited', empathetic: 'generated', library: 'library', record: 'rec' };
 const typeSummary = rows => TYPES.map(t => [t, rows.filter(r => r.type === t).length]).filter(x => x[1]).map(([t, n]) => n + ' × ' + t).join(', ');
 SH.stations = false; SH.bottom = 0;
@@ -409,7 +409,7 @@ function fillSheet(rows, isNew) {
   SH.bulkNote = rows.length < 2 ? '' : mixed
     ? `${rows.length} Meldungen mit unterschiedlichen Texten. Leere Felder bleiben je Meldung unverändert; ein Text oder eine Vorlage gilt für alle ${rows.length}.`
     : `Alle ${rows.length} Meldungen haben denselben Text. Änderungen gelten für alle ${rows.length}.`;
-  S.dirty = false; PGp.rows = rows; PGp.isNew = !!isNew; PGp.open = rows.map(r => r.id);
+  S.intAll = false; S.dirty = false; PGp.rows = rows; PGp.isNew = !!isNew; PGp.open = rows.map(r => r.id);
 }
 function closeSheetP() { stopPlay(); S.dirty = false; PGp.open = null; rerender(); }
 let askUnsavedP = () => {};
@@ -520,6 +520,13 @@ function App() {
       snap: single ? clone(Object.fromEntries(SNAP_KEYS.map(k => [k, S[k]]))) : null });
     if (PGp.isNew) { const id = nextId++; setMsgs(L => [...L, { ...upd(PGp.rows[0]), id }]); flashRows([id]); }
     else { setMsgs(L => L.map(x => ids.includes(x.id) ? upd(x) : x)); flashRows(ids); }
+    if (single && S.intAll && S.intEla) {   // "Für alle Meldungen übernehmen" (BVG, 2026-12-10): every announcement of this phase
+      const ph = PGp.rows[0].phase, iv = S.intEla;
+      setMsgs(L => { const all = L.filter(x => x.phase === ph); flashRows(all.map(x => x.id));
+        setTimeout(() => setToast(`Gespeichert. ELA-Intervall ${iv} für alle ${all.length} Meldungen übernommen.`), 0);
+        return L.map(x => x.phase === ph ? { ...x, elaInterval: iv, snap: x.snap && { ...x.snap, intEla: iv } } : x); });
+    }
+    S.intAll = false;
     if (many) { setSel([]); setTimeout(() => setToast(`${ids.length} Meldungen aktualisiert.`), 0); }
     S.dirty = false; PGp.open = null;
   };
