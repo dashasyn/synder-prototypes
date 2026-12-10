@@ -585,8 +585,11 @@ function Sheet() {
             ${S.source === 'standard' || S.source === 'empathetic' ? html`<${Stack} id="midCol" spacing=${.5} alignItems="center" sx=${{ pt: 2.5, flexShrink: 0 }}>
               <${M.Tooltip} title=${t('trBtn')} placement="top" disableInteractive>
                 <${Button} id="btnTranslate" aria-label=${t('trBtn')} onClick=${translateDe} variant=${S.enOutdated ? 'contained' : 'outlined'}
-                  sx=${{ minWidth: 0, px: 1, whiteSpace: 'nowrap' }}>
-                  ${S.translating ? html`<${M.CircularProgress} id="trSpin" size=${16} color="inherit" />` : 'DE → EN'}<//>
+                  sx=${{ minWidth: 0, px: 1, whiteSpace: 'nowrap', position: 'relative' }}>
+                  ${/* Ignat, 2026-12-10: the button keeps its size while translating — label hidden, spinner on top */ ''}
+                  <span style=${{ visibility: S.translating ? 'hidden' : 'visible' }}>DE → EN</span>
+                  ${S.translating ? html`<${M.CircularProgress} id="trSpin" size=${16} color="inherit"
+                    sx=${{ position: 'absolute', top: '50%', left: '50%', mt: '-8px', ml: '-8px' }} />` : null}<//>
               <//>
               ${changedFromStandard() ? html`<${M.Tooltip} title=${t('rsBtn')} placement="bottom" disableInteractive>
                 <${IconButton} id="btnRestore" aria-label=${t('rsBtn')} onClick=${restoreStandard}><${Icon} sx=${{ fontSize: 22 }}>restart_alt<//><//>
