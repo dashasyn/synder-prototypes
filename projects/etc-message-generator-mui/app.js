@@ -186,6 +186,13 @@ function translateDe() {
 }
 const changedFromStandard = () => S.source === 'standard'
   && ['de', 'en'].some(l => S.msg[l].text !== stdPair()[l]);
+/* Ignat, 2026-12-10: "Standardtext wiederherstellen" is a link in the state line ("Manuell bearbeitet ·
+   Standardtext wiederherstellen") — under DE when DE changed, otherwise under EN. Only when a template exists. */
+function restoreHere(l) {
+  if (!changedFromStandard() || !stdPair().de) return false;
+  const deChanged = S.msg.de.text !== stdPair().de;
+  return l === 'de' ? deChanged : !deChanged;
+}
 function restoreStandard() {
   askConfirm(t('rsWarn'), () => { loadStandard(); S.emptyErr = null; S.dirty = true; rerender(); }, t('rsYes'));
 }
@@ -423,6 +430,8 @@ function MessageBox({ l }) {
       ${/* Ignat, 2026-09-29: no green "all fine" lines under the inputs — only states that need attention; 2026-10-22: no "Kein Text" either */ ''}
       ${s.cls === 'g' || (s.txt === t('stNone') && !s.warned) ? null : html`<${StateLine} id=${'state-' + l} cls=${s.cls} icon=${s.icon}>
         ${s.txt}${s.extra}${s.retry ? html` <${Link} component="button" variant="caption" onClick=${generate}>${t('retry')}<//>` : null}
+        ${restoreHere(l) ? html` · <${Link} component="button" id="lnkRestore" onClick=${restoreStandard}
+            sx=${{ fontSize: 'inherit', verticalAlign: 'baseline' }}>${t('rsBtn')}<//>` : null}
       <//>`}
     <//>`;
 }
@@ -591,9 +600,6 @@ function Sheet() {
                   ${S.translating ? html`<${M.CircularProgress} id="trSpin" size=${16} color="inherit"
                     sx=${{ position: 'absolute', top: '50%', left: '50%', mt: '-8px', ml: '-8px' }} />` : null}<//>
               <//>
-              ${changedFromStandard() ? html`<${M.Tooltip} title=${t('rsBtn')} placement="bottom" disableInteractive>
-                <${IconButton} id="btnRestore" aria-label=${t('rsBtn')} onClick=${restoreStandard}><${Icon} sx=${{ fontSize: 22 }}>restart_alt<//><//>
-              <//>` : null}
             <//>` : null}
             <${MessageBox} l="en" />
           <//>

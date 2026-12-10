@@ -21,7 +21,7 @@
      variant 2 · Mehrfachbearbeitung — checkboxes on every row; ticked rows turn the table
        header into "n ausgewählt · Meldungen bearbeiten"; the same sheet edits texts AND
        intervals of all of them together (Ignat, 2026-12-10; intervals "Nicht ändern" if they differ).
-   Both variants keep the Ereignis block, Zeitplan table and comments side sheet (old v2).
+   Both variants: production's settings block with day circles (2026-12-10) and the comments side sheet.
    Wrapped in an IIFE so this page's names never clash with the sheet's globals. ── */
 (() => {
 const { useState } = React;
@@ -560,28 +560,50 @@ function App() {
       <${Box} sx=${{ p: 3 }}>
         <${Diagram} />
 
-        ${/* ── v2: Ereignis — Typ with its own fields ── */ ''}
-        <${Paper} id="eventBlock" sx=${{ p: 2, mb: 2 }}>
-          <${Typography} sx=${{ fontWeight: 500, mb: 1.5 }}>Ereignis<//>
-          <${Stack} direction="row" spacing=${2} alignItems="flex-start" useFlexGap flexWrap="wrap">
-            <${FormControl} sx=${{ width: 240 }}>
-              <${InputLabel} id="typ2-label">Typ<//>
-              <${Select} labelId="typ2-label" id="typ" value=${typ} label="Typ" onChange=${e => { setTyp(e.target.value); setShowTypeErr(false); }}>
-                ${TYP_OPTIONS.map(o => html`<${MenuItem} key=${o} value=${o}>${o}<//>`)}
+        ${/* Ignat, 2026-12-10: production shows the schedule as day circles — the Zeitplan-table idea is gone */ ''}
+        ${/* ── event settings ── */ ''}
+        <${Paper} id="settings" sx=${{ p: 2, mb: 2 }}>
+          <${Box} sx=${{ display: 'grid', gridTemplateColumns: '220px 1fr 1fr', columnGap: 3 }}>
+            <${Stack} spacing=${2}>
+              <${FormControl}>
+                <${InputLabel} id="typ-label">Typ<//>
+                <${Select} labelId="typ-label" id="typ" value=${typ} label="Typ" onChange=${e => setTyp(e.target.value)}>
+                  ${TYP_OPTIONS.map(o => html`<${MenuItem} key=${o} value=${o}>${o}<//>`)}
+                <//>
+              <//>
+              <${TextField} id="dano" label="Dano / Name" value=${dano} onChange=${e => setDano(e.target.value)} />
+            <//>
+            <${Box} sx=${{ borderLeft: '1px solid #E0E0E0', pl: 3 }} id="vorabBlock">
+              <${FormControlLabel} control=${html`<${Checkbox} id="vorab" checked=${vorab} onChange=${e => setVorab(e.target.checked)} />`}
+                label=${html`<${Typography} sx=${{ fontWeight: 500 }}>Vorabmeldung<//>`} />
+              <${Stack} direction="row" spacing=${2} sx=${{ my: 1.5 }}>
+                ${dateField('vorabFrom', 'Datum von', vorabDates.from, v => setVorabDates(x => ({ ...x, from: v })), !vorab)}
+                ${dateField('vorabTo', 'Datum bis', vorabDates.to, v => setVorabDates(x => ({ ...x, to: v })), !vorab)}
+              <//>
+              <${Stack} direction="row" spacing=${2} alignItems="center">
+                <${DayChips} value=${vorabDays} onChange=${setVorabDays} disabled=${!vorab} idPrefix="vd" />
+                <${Button} variant="contained" disabled=${!vorab} onClick=${() => setToast('Zeiträume einstellen ist im Prototyp nicht verbunden.')}>Zeiträume einstellen<//>
               <//>
             <//>
-            <${TextField} id="dano" label="Dano / Name" value=${dano} sx=${{ width: 240 }} onChange=${e => setDano(e.target.value)} />
+            <${Box} sx=${{ borderLeft: '1px solid #E0E0E0', pl: 3 }} id="hauptBlock">
+              <${Typography} sx=${{ fontWeight: 500, mt: 1 }}>Hauptmeldung<//>
+              <${Stack} direction="row" spacing=${2} sx=${{ my: 1.5 }}>
+                ${dateField('hauptFrom', 'Datum von', haupt.from, v => setHaupt(x => ({ ...x, from: v })))}
+                ${dateField('hauptTo', 'Datum bis', haupt.to, v => setHaupt(x => ({ ...x, to: v })))}
+              <//>
+              <${Stack} direction="row" spacing=${2} alignItems="center">
+                <${DayChips} value=${hauptDays} onChange=${setHauptDays} idPrefix="hd" />
+                <${Button} variant="contained" onClick=${() => setToast('Zeiträume einstellen ist im Prototyp nicht verbunden.')}>Zeiträume einstellen<//>
+              <//>
+            <//>
           <//>
-          ${TYPE_FIELDS_TITLE[typ] ? html`<${Box} sx=${{ mt: 2 }} id="typeFields">
-            <${Typography} sx=${{ mb: 1 }}>${TYPE_FIELDS_TITLE[typ]}<//>
-            <${TypeFields} typ=${typ} vals=${typeVals} setVals=${setTypeVals} showErr=${showTypeErr} />
-          <//>` : null}
+          <${Typography} sx=${{ fontWeight: 500, mt: 3, mb: 1 }}>Alternative Hauptmeldung<//>
+          <${DayChips} value=${[]} onChange=${() => {}} disabled idPrefix="ad" />
         <//>
-        ${/* ── v2: Zeitplan — one row per phase ── */ ''}
-        <${Paper} id="scheduleBlock" sx=${{ mb: 2 }}>
-          <${Typography} sx=${{ fontWeight: 500, px: 2, pt: 2 }}>Zeitplan<//>
-          <${ScheduleTable} phases=${phases} onEdit=${setSchedEdit} />
-        <//>
+        ${TYPE_FIELDS_TITLE[typ] ? html`<${Paper} id="typeFields" sx=${{ p: 2, mb: 2 }}>
+          <${Typography} sx=${{ fontWeight: 500, mb: 1.5 }}>${TYPE_FIELDS_TITLE[typ]}<//>
+          <${TypeFields} typ=${typ} vals=${typeVals} setVals=${setTypeVals} showErr=${showTypeErr} />
+        <//>` : null}
 
         ${/* ── announcements ── */ ''}
         <${Paper} id="messages" sx=${{ mb: 4 }}>
