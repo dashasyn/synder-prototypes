@@ -16,8 +16,8 @@
 /* ── 2026-12-09 merge (Ignat): the ELA side sheet from etc-message-generator-mui (Intelligent — was Empathisch,
    translate DE → EN, restore, unsaved popup, audio on save) replaces this page's own sheet —
    loaded from ../etc-message-generator-mui/{data,app}.js, driven through its SH hooks.
-   Copying exists only for planned events, so it lives here:
-     variant 1 · Kopieren — copy icon per row (texts + intervals, both by default)
+   Copying exists only for planned events, so it lives here (2026-12-11: only this — bulk removed):
+     Kopieren — copy icon per row (texts; the ELA interval via the sheet checkbox)
      variant 2 · Mehrfachbearbeitung — checkboxes on every row; ticked rows turn the table
        header into "n ausgewählt · Meldungen bearbeiten"; the same sheet edits texts AND
        intervals of all of them together (Ignat, 2026-12-10; intervals "Nicht ändern" if they differ).
@@ -368,7 +368,7 @@ const clone = x => JSON.parse(JSON.stringify(x));
 const SRC_LABEL = { empathetic: 'Intelligent', library: 'Bibliothek', record: 'Aufnahme' };
 const STATE_OF = { standard: 'edited', empathetic: 'generated', library: 'library', record: 'rec' };
 const typeSummary = rows => TYPES.map(t => [t, rows.filter(r => r.type === t).length]).filter(x => x[1]).map(([t, n]) => n + ' × ' + t).join(', ');
-SH.stations = false; SH.bottom = 0; SH.intAll = false;   // 2026-12-10: the ELA-for-all checkbox is unplanned-only
+SH.stations = false; SH.bottom = 0;   // 2026-12-11: ELA-interval checkbox back on planned events
 SH.tpl = { list: TYPES, pair: k => k ? TPL[k] : { de: '', en: '' }, daisy: k => k ? TPL[k].daisy : '' };
 SH.prompt = () => 'Linie U2. Bauarbeiten. Kein Halt – einseitig. Abschnitt: Mohrenstraße (MH) – Klosterstraße (Ko). '
   + 'Ersatzverkehr mit Bussen. Zeitraum: 21.10.–04.11.2026.';
@@ -433,7 +433,7 @@ function VariantSwitch({ v, setV }) {
 
 /* ── The page ─────────────────────────────────────────────────────── */
 function App() {
-  const [variant, setVariantRaw] = useState(() => location.hash === '#v1' ? 1 : 2);
+  const [variant, setVariantRaw] = useState(1);   // 2026-12-11: only copy (variant 2 bulk removed)
   const setVariant = n => { setVariantRaw(n); history.replaceState(null, '', '#v' + n); setCopySrc(null); setCopySel([]); setSel([]); };
   const [phases, setPhases] = useState(PHASE_SEED);
   const [schedEdit, setSchedEdit] = useState(null);   // phase key in the side sheet
@@ -480,7 +480,7 @@ function App() {
   const count = p => msgs.filter(m => m.phase === p).length;
   const list = msgs.filter(m => m.phase === tab);
   const groups = [['AKTIV', list.filter(m => m.active)], ['PAUSIERT', list.filter(m => !m.active)]].filter(g => g[1].length);
-  const bulk = variant === 2;
+  const bulk = false;   // Ignat, 2026-12-11: bulk edit (old variant 2) removed — copy only
   const src = !bulk && copySrc ? msgs.find(m => m.id === copySrc) : null;
   const startCopy = m => { setCopySrc(m.id); setCopySel([]); };
   const cancelCopy = () => { setCopySrc(null); setCopySel([]); };
@@ -533,7 +533,6 @@ function App() {
 
   return html`
     <${Box} sx=${{ minHeight: '100vh', bgcolor: 'background.default' }}>
-      <${VariantSwitch} v=${variant} setV=${setVariant} />
       ${/* ── top bar ── */ ''}
       <${Box} id="topBar" sx=${{ position: 'sticky', top: 0, zIndex: 1100, bgcolor: '#fff', borderBottom: '1px solid #E0E0E0',
                      display: 'flex', alignItems: 'center', gap: 1.5, px: 2, py: 1 }}>
@@ -613,25 +612,31 @@ function App() {
             <//>
             <${Button} variant="outlined" id="btnNewMsg" onClick=${() => { cancelCopy(); setSel([]); openNew(); }}>Meldung erstellen<//>
           <//>
-          ${/* variant 1: copy bar — chips · Texte (DAISY + ELA) · Intervalle */ ''}
-          ${src ? html`<${Box} id="copyBar" sx=${{ position: 'sticky', top: 54, zIndex: 5, bgcolor: '#E3F2FD', borderBottom: '1px solid #BBDEFB',
-                px: 2, py: 1, display: 'flex', alignItems: 'center', gap: 1.5, flexWrap: 'wrap' }}>
-            <${Icon} sx=${{ color: '#1769AA' }}>content_copy<//>
-            <${Stack} direction="row" spacing=${1} id="copyQuick">
-              ${typeCounts.map(([t, rows]) => {
-                const all = rows.every(r => copySel.includes(r.id));
-                return html`<${Chip} key=${t} clickable label=${`Alle ${t} (${rows.length})`} data-type=${t} sx=${{ fontSize: 14 }}
-                  color=${all ? 'primary' : 'default'} variant=${all ? 'filled' : 'outlined'}
-                  onClick=${() => setCopySel(L => all ? L.filter(id => !rows.some(r => r.id === id)) : [...new Set([...L, ...rows.map(r => r.id)])])} />`; })}
-            <//>
-            <${Box} sx=${{ flex: 1 }} />
-            <${Button} onClick=${cancelCopy} id="copyCancel">Abbrechen<//>
-            <${Button} variant="contained" id="copyApply" onClick=${applyCopy}>Überschreiben (${copySel.length})<//>
-          <//>` : null}
           <${TableContainer}>
             <${Table} id="msgTable">
               <${TableHead}>
-                ${bulk && sel.length ? html`
+                ${/* Ignat, 2026-12-11: the copy actions replace the table header (not a bar above it) */ ''}
+                ${src ? html`<${TableRow} id="copyBar" sx=${{ bgcolor: '#E3F2FD' }}>
+                  <${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}>
+                    <${Checkbox} id="copyAll" checked=${targets.length > 0 && copySel.length === targets.length}
+                      indeterminate=${copySel.length > 0 && copySel.length < targets.length} inputProps=${{ 'aria-label': 'Alle auswählen' }}
+                      onChange=${e => setCopySel(e.target.checked ? targets.map(t => t.id) : [])} /><//>
+                  <${TableCell} colSpan=${6} sx=${{ py: .75 }}>
+                    <${Stack} direction="row" spacing=${1.5} alignItems="center" useFlexGap flexWrap="wrap">
+                      <${Icon} sx=${{ color: '#1769AA' }}>content_copy<//>
+                      <${Stack} direction="row" spacing=${1} id="copyQuick">
+                        ${typeCounts.map(([t, rows]) => {
+                          const all = rows.every(r => copySel.includes(r.id));
+                          return html`<${Chip} key=${t} clickable label=${`Alle ${t} (${rows.length})`} data-type=${t} sx=${{ fontSize: 14 }}
+                            color=${all ? 'primary' : 'default'} variant=${all ? 'filled' : 'outlined'}
+                            onClick=${() => setCopySel(L => all ? L.filter(id => !rows.some(r => r.id === id)) : [...new Set([...L, ...rows.map(r => r.id)])])} />`; })}
+                      <//>
+                      <${Box} sx=${{ flex: 1 }} />
+                      <${Button} onClick=${cancelCopy} id="copyCancel">Abbrechen<//>
+                      <${Button} variant="contained" id="copyApply" onClick=${applyCopy}>Überschreiben (${copySel.length})<//>
+                    <//>
+                  <//>
+                <//>` : bulk && sel.length ? html`
                 ${/* variant 2: ticked rows replace the header with the bulk actions (MUI "enhanced table" toolbar) */ ''}
                 <${TableRow} id="bulkBar" sx=${{ bgcolor: '#E3F2FD' }}>
                   <${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}><${Checkbox} id="selAll" checked=${sel.length === list.length}
@@ -682,7 +687,8 @@ function App() {
                   <${TableCell} sx=${{ width: 80 }}>${m.tracks}<//>
                   <${TableCell} className="msg-text">
                     ${/* the interval sits in the label so copy and bulk changes are visible (proposed) */ ''}
-                    ${[['DAISY · ' + m.daisyInterval, m.daisy], ['ELA (DEU) · ' + m.elaInterval, m.de && pre + m.de], ['ELA (ENG) · ' + m.elaInterval, m.en && pre + m.en]].map(([k, v]) =>
+                    ${/* Ignat, 2026-12-11: no intervals in the preview */ ''}
+                    ${[['DAISY', m.daisy], ['ELA (DEU)', m.de && pre + m.de], ['ELA (ENG)', m.en && pre + m.en]].map(([k, v]) =>
                       html`<div key=${k}><b>${k}</b>: ${v || 'Kein Text'}</div>`)}
                   <//>
                   <${TableCell} align="right" sx=${{ whiteSpace: 'nowrap', width: bulk ? 130 : 170 }}>

@@ -246,8 +246,7 @@ function MsgRow({ r, copying, n, bulk }) {
   const isSrc = copying && r.id === PG.copySrc, sel = copying && PG.copySel.includes(r.id);
   // Ignat, 2026-12-05: no chip — the source is written into the line, as for the other types: "ELA (DEU): Empathisch: Liebe Fahrgäste …"
   const src = r.src === 'standard' ? '' : L2(SRC_DE[r.src], SRC_EN[r.src]) + ': ';
-  // the interval sits in the label so a bulk change is visible in the list (proposed)
-  const lines = [['DAISY · ' + r.dInt, r.daisy], ['ELA (DEU) · ' + r.eInt, src + r.de], ['ELA (ENG) · ' + r.eInt, src + r.en]];
+  const lines = [['DAISY', r.daisy], ['ELA (DEU)', src + r.de], ['ELA (ENG)', src + r.en]];   // 2026-12-11: no intervals in the preview
   return html`<${TableRow} className=${'msg-row' + (r.paused ? ' paused' : '') + (isSrc ? ' copy-src' : '') + (PG.copied.includes(r.id) ? ' copied' : '')}
     data-id=${r.id} data-src=${r.src} data-where=${r.where} selected=${sel}
     onClick=${copying && !isSrc ? () => toggleSel(r.id) : undefined}

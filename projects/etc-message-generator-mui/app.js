@@ -610,7 +610,7 @@ function Sheet() {
                   announcement of the event on save. Not for DAISY (no interval choice there). */ ''}
             ${SH.bulkN > 1 || SH.intAll === false ? null : html`<${M.FormControlLabel} id="intAllLbl" sx=${{ mt: .5, mr: 0, alignItems: 'flex-start', '& .MuiFormControlLabel-label': { fontSize: 14, pt: '9px', lineHeight: 1.35 } }}
               control=${html`<${M.Checkbox} size="small" id="intAll" checked=${!!S.intAll} onChange=${e => { S.intAll = e.target.checked; S.dirty = true; rerender(); }} />`}
-              label=${S.ui === 'de' ? 'Für alle Meldungen übernehmen' : 'Apply to all announcements'} />`}
+              label=${S.ui === 'de' ? 'ELA-Intervall für alle Meldungen übernehmen' : 'Apply ELA interval to all announcements'} />`}
           <//>
         <//>
         <${AudioRow} />
