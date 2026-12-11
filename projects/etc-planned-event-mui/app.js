@@ -360,6 +360,7 @@ function CommentsSheet({ open, onClose, comments, onAdd }) {
 }
 
 /* ── Bridge to the shared ELA sheet (../etc-message-generator-mui/app.js) ───────────── */
+const HEAD_H = 56;   // table header and copy bar share this height
 const PGp = { open: null, rows: [], isNew: false };   // ids being edited
 window.PG = PGp;
 const SNAP_KEYS = ['typ', 'source', 'tpl', 'zusatz', 'emotion', 'voice', 'daisy', 'daisyCustom', 'variant', 'libId', 'recId', 'srcName',
@@ -616,7 +617,8 @@ function App() {
             <${Table} id="msgTable">
               <${TableHead}>
                 ${/* Ignat, 2026-12-11: the copy actions replace the table header (not a bar above it) */ ''}
-                ${src ? html`<${TableRow} id="copyBar" sx=${{ bgcolor: '#E3F2FD' }}>
+                ${/* Ignat, 2026-12-11: copy bar and header have the same height — no jump */ ''}
+                ${src ? html`<${TableRow} id="copyBar" sx=${{ bgcolor: '#E3F2FD', height: HEAD_H, '& > th, & > td': { py: 0, height: HEAD_H, boxSizing: 'border-box' } }}>
                   <${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}>
                     <${Checkbox} id="copyAll" checked=${targets.length > 0 && copySel.length === targets.length}
                       indeterminate=${copySel.length > 0 && copySel.length < targets.length} inputProps=${{ 'aria-label': 'Alle auswählen' }}
@@ -655,7 +657,7 @@ function App() {
                       <${Tooltip} title="Auswahl aufheben"><${IconButton} id="bulkClear" aria-label="Auswahl aufheben" onClick=${() => setSel([])}><${Icon}>close<//><//><//>
                     <//>
                   <//>
-                <//>` : html`<${TableRow}>
+                <//>` : html`<${TableRow} id="headRow" sx=${{ height: HEAD_H, '& > th': { py: 0, height: HEAD_H, boxSizing: 'border-box' } }}>
                   ${bulk ? html`<${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}><${Checkbox} id="selAll" checked=${false} disabled=${!list.length}
                     inputProps=${{ 'aria-label': 'Alle auswählen' }} onChange=${e => setSel(e.target.checked ? list.map(m => m.id) : [])} /><//>`
                   : src ? html`<${TableCell} padding="checkbox" sx=${{ borderLeft: '4px solid transparent' }}>
