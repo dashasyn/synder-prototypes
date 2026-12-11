@@ -1,0 +1,694 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lean flow concept — Synder</title>
+<meta name="claude:search" content="A clickable concept of the main Synder Per transaction flow: a lean dashboard with small number cards and a To do list, a Transactions list with status tabs and bulk sync, a Synchronization issues page grouped by cause with fixes and resync, and an Integrations page with Reconnect. Fixing something on one page updates the dashboard.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined">
+<link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
+<link rel="stylesheet" href="https://dashasyn.github.io/synder-prototypes/ui-kit/synder-ui-kit.css">
+<style>
+/* Lean PT dashboard. Shell copied from projects/sidebar-options (option C, Per transaction).
+   Content: one centred column, Shopify-style. New pieces, not in the kit yet: .metrics strip with
+   .chart-card on hover, .pill directions, .next cards. Every text ≥14px. */
+body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;font-size:14px;color:var(--text-primary)}
+.mi,.mf{font-weight:normal;font-style:normal;font-size:20px;line-height:1;display:inline-block;-webkit-font-smoothing:antialiased;font-feature-settings:'liga';text-transform:none;letter-spacing:normal;white-space:nowrap}
+.mi{font-family:'Material Icons Outlined'} .mf{font-family:'Material Icons'}
+.app{display:flex;flex:1;min-height:0}
+
+/* ---- sidebar (sidebar-options, option C) ---- */
+.sb{--sb-fg:#1A1B24;--sb-ic:#6B778C;--sb-hover:#F2F4F7;--sb-on-bg:#E8F0FD;--sb-on-fg:#0053CC;--sb-border:#E9ECF1;
+  width:240px;flex-shrink:0;border-right:1px solid var(--sb-border);display:flex;flex-direction:column;background:#fff;color:var(--sb-fg)}
+.sb-org{display:flex;align-items:center;gap:10px;margin:12px 10px 8px;padding:8px;border-radius:8px;border:none;background:none;font:inherit;font-size:14px;color:var(--sb-fg);cursor:pointer;text-align:left;width:calc(100% - 20px)}
+.sb-org:hover{background:var(--sb-hover)}
+.sb-org .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-org .mi{color:var(--sb-ic)}
+.av{width:28px;height:28px;border-radius:7px;flex-shrink:0;color:#fff;background:#0053CC;display:flex;align-items:center;justify-content:center;font-size:14px}
+.sb-scroll{flex:1;overflow-y:auto;display:flex;flex-direction:column;padding:0 10px 10px}
+.sb-sec{display:flex;flex-direction:column;gap:2px}
+.sb-sec.bottom{margin-top:auto;padding-top:16px}
+.sb-item{display:flex;align-items:center;gap:12px;min-height:36px;padding:0 6px 0 10px;border-radius:8px;color:var(--sb-fg);text-decoration:none;cursor:pointer;transition:background .12s}
+.sb-item:hover{background:var(--sb-hover)}
+.sb-item .mi{color:var(--sb-ic)}
+.sb-item .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-item.on{background:var(--sb-on-bg);color:var(--sb-on-fg)}
+.sb-item.on .mi{color:var(--sb-on-fg)}
+.sb-new{color:#1F8940;background:#E3F3E7;border-radius:10px;padding:0 8px;line-height:20px}
+.sb-beta{color:var(--color-blue);background:var(--color-status-blue-bg);border-radius:10px;padding:0 8px;line-height:20px}
+
+/* ---- top bar (sidebar-options) ---- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.top{height:56px;flex-shrink:0;display:flex;align-items:center;justify-content:flex-end;gap:28px;padding:0 24px;border-bottom:1px solid var(--border-default)}
+.top .bar-left{margin-right:auto}
+.top .tgl{width:32px;height:32px;border:none;background:none;border-radius:6px;color:var(--sb-ic,#6B778C);cursor:pointer;display:grid;place-items:center}
+.top .tgl:hover{background:#F2F4F7}
+.top .more{font-style:italic;color:var(--text-link);text-decoration:none}
+.top .syncs{position:relative;cursor:default}
+.top .syncs b{color:var(--color-primary);font-weight:400;font-size:16px}
+.top .how{color:var(--color-primary);text-decoration:none}
+.top .mi.ic{color:var(--color-primary);font-size:24px}
+.syncs-pop{display:none;position:absolute;top:calc(100% + 12px);right:-40px;width:260px;background:#fff;border:1px solid var(--border-default);border-radius:12px;box-shadow:0 12px 32px rgba(16,24,40,.12);padding:14px 16px;z-index:30}
+.syncs:hover .syncs-pop{display:block}
+.syncs-pop::before{content:"";position:absolute;left:0;right:0;top:-14px;height:14px}
+.meter{height:6px;border-radius:3px;background:var(--color-grey-10);margin:8px 0 6px;overflow:hidden}
+.meter span{display:block;height:100%;background:var(--color-primary)}
+
+/* ---- content ---- */
+.content-scroll{flex:1;overflow:auto;position:relative;background:linear-gradient(180deg,#F5F8FD 0%,#FAFBFE 45%,#FFFFFF 100%)}
+.bg{position:sticky;top:0;display:block;width:100%;height:0;overflow:visible;z-index:0;pointer-events:none}
+.bg canvas{position:absolute;left:0;top:0;pointer-events:none}
+.content-scroll>.center{position:relative;z-index:1}
+.content-scroll>.toprow{position:relative;z-index:5}
+.ask{background:#fff}
+
+.metrics{display:flex;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:20px;margin:20px -120px 0}
+.metrics .nums{display:contents}
+.metrics .sep{width:1px;height:36px;background:#E9ECF1;margin:8px 0 0}
+.toprow{padding:16px 24px 0;display:flex;justify-content:flex-end;position:relative;z-index:2}
+.pwrap{position:relative;display:inline-block}
+.pmenu{position:absolute;top:calc(100% + 4px);right:0;z-index:50;min-width:320px;white-space:nowrap;background:#fff;border:1px solid var(--border-default);border-radius:4px;box-shadow:var(--shadow-menu);padding:4px 0}
+.pmenu[hidden]{display:none}
+.pmenu button{display:flex;align-items:center;gap:8px;width:100%;border:none;background:none;font:inherit;color:var(--text-primary);padding:8px 12px;cursor:pointer;text-align:left}
+.pmenu button:hover{background:var(--color-grey-5)}
+.pmenu .d{color:var(--text-secondary);margin-left:auto}
+.pmenu .mi{font-size:18px;color:var(--color-primary)}
+.period{border:none;background:none;font:inherit;color:var(--text-secondary);display:inline-flex;align-items:center;gap:2px;padding:6px 8px;border-radius:8px;cursor:pointer}
+.period:hover{background:#F2F4F7;color:var(--text-primary)}
+.period:hover{background:#F2F4F7;color:var(--text-primary)}
+.m{position:relative;white-space:nowrap}
+.m-a{display:block;text-decoration:none;color:var(--text-primary);padding:6px 12px;border-radius:8px;border-radius:8px;cursor:pointer}
+.m:hover .m-a,.m-a:focus-visible{background:#F2F4F7;outline:none}
+.m-t{color:var(--text-secondary)}
+.m-v{font-size:16px;line-height:24px;display:flex;align-items:center;gap:8px;font-variant-numeric:tabular-nums}
+.chg{color:var(--text-secondary)}
+.chg.up{color:var(--color-green)}
+.m.bad .m-v{color:var(--color-red)}
+.m.ok .m-v{color:var(--color-green)}
+.m.ok{cursor:default}
+.m .sk{display:inline-block;width:56px;height:16px;border-radius:4px;background:var(--color-grey-10)}
+
+.chart-card{display:none;position:absolute;top:calc(100% + 6px);white-space:normal;text-align:left;left:50%;transform:translateX(-50%);width:340px;background:#fff;border:1px solid #E9ECF1;border-radius:14px;box-shadow:0 16px 40px rgba(16,24,40,.14);padding:14px 16px 12px;z-index:40;cursor:default}
+.chart-card::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
+.m:hover .chart-card,.m:focus-within .chart-card{display:block}
+.m.ok:hover .chart-card{display:none}
+.cc-v{font-size:32px;line-height:40px;display:flex;align-items:baseline;gap:10px;font-variant-numeric:tabular-nums}
+.cc-v .chg{font-size:16px}
+.cc-t{font-weight:500;margin-top:4px}
+.cc-d{color:var(--text-secondary)}
+.cc-chart{width:100%;height:150px;display:block;margin:12px 0 4px}
+.cc-legend{display:flex;gap:16px;color:var(--text-secondary)}
+.cc-legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:-1px}
+.cc-rows{margin-top:10px;border-top:1px solid #E9ECF1;padding-top:8px}
+.cc-row{display:flex;align-items:center;gap:8px;padding:6px 8px;margin:0 -8px;border-radius:6px;color:var(--text-primary);text-decoration:none}
+.cc-row:hover{background:var(--color-grey-5)}
+.cc-row:hover .l{text-decoration:underline}
+.cc-row .go{font-size:18px;color:var(--text-secondary)}
+.cc-row .note{display:block;color:var(--color-red)}
+.cc-row .note.ok{color:var(--text-secondary)}
+.cc-row .l{flex:1}
+.cc-row .v{font-variant-numeric:tabular-nums}
+.cc-row .dot{width:8px;height:8px;border-radius:50%;align-self:center}
+.cc-go{display:inline-flex;align-items:center;gap:2px;margin-top:10px;color:var(--text-link);text-decoration:none}
+.cc-go:hover{text-decoration:underline}
+
+.center{max-width:720px;margin:0 auto;padding:40px 24px 64px;text-align:center}
+.hello{font-size:32px;line-height:40px;font-weight:500;margin:0}
+.sub{color:var(--text-secondary);margin-top:12px;display:flex;align-items:center;justify-content:center;gap:12px;flex-wrap:wrap}
+.srcs{display:inline-flex;gap:10px}
+.src{position:relative;display:inline-flex;align-items:center;gap:3px}
+.src img{width:20px;height:20px;border-radius:4px;display:block}
+.src .mf{font-size:14px;color:var(--color-green)}
+.src.lost img{opacity:.4}
+.src.lost .mf{color:var(--color-red)}
+.src .tip{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);white-space:nowrap;background:#fff;border:1px solid var(--border-default);border-radius:8px;box-shadow:0 8px 20px rgba(16,24,40,.12);padding:6px 10px;color:var(--text-primary);z-index:20}
+.src:hover .tip{display:block}
+.importing{flex-basis:100%;display:flex;justify-content:center;align-items:center;gap:10px;color:var(--text-secondary);margin-bottom:12px}
+.spin{width:16px;height:16px;border:2px solid var(--border-default);border-top-color:var(--color-primary);border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+
+.ask{margin:28px auto 0;display:flex;align-items:center;gap:10px;height:52px;padding:0 8px 0 16px;border:1px solid #DFE4EC;border-radius:26px;box-shadow:0 2px 8px rgba(16,24,40,.05);transition:border-color .15s,box-shadow .15s}
+.ask:focus-within{border-color:var(--color-primary-50);box-shadow:0 0 0 4px var(--color-primary-ring)}
+.ask-ic{color:var(--color-selection)}
+.ask input{flex:1;min-width:0;border:none;outline:none;font:inherit;font-size:16px;background:none;color:var(--text-primary)}
+.ask input::placeholder{color:var(--text-secondary)}
+.send{width:36px;height:36px;flex-shrink:0;border:none;border-radius:50%;background:var(--color-primary);color:#fff;display:grid;place-items:center;cursor:pointer}
+.send .mi{font-size:18px;color:#fff}
+.answer{margin-top:12px;text-align:left;background:var(--color-grey-5);border-radius:12px;padding:14px 16px}
+.answer .q{color:var(--text-secondary);margin-bottom:6px}
+.answer p{margin:0 0 6px}
+.answer ul{margin:0 0 8px;padding-left:20px}
+
+.pills{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;margin-top:20px}
+.pill{position:relative;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 8px 0 14px;border:1px solid #DFE4EC;border-radius:20px;background:#fff;font:inherit;font-size:14px;color:var(--text-primary);cursor:pointer;transition:border-color .12s,background .12s}
+.pill:hover{border-color:var(--border-strong);background:#FAFBFC}
+.pill .n{min-width:24px;height:24px;padding:0 8px;border-radius:12px;background:var(--color-grey-10);display:inline-grid;place-items:center;font-variant-numeric:tabular-nums}
+.pill.bad .n{background:var(--color-status-red-bg);color:var(--color-red)}
+.pill .mi{font-size:18px;color:var(--text-secondary);margin-right:2px}
+.pill.bad .mi{color:var(--color-red)}
+.pill .tip{display:none;position:absolute;top:calc(100% + 8px);left:50%;transform:translateX(-50%);width:280px;text-align:left;background:#fff;border:1px solid var(--border-default);border-radius:10px;box-shadow:0 10px 24px rgba(16,24,40,.12);padding:10px 12px;color:var(--text-primary);z-index:20;cursor:default}
+.pill .tip::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
+.pill:hover .tip{display:block}
+.tip .r{display:flex;gap:8px;padding:2px 0}.tip .r b{font-weight:400;min-width:24px;text-align:right;color:var(--color-red)}
+
+.next{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:16px;margin-top:40px;text-align:left}
+.next:empty{display:none}
+.card{border:1px solid #E9ECF1;border-radius:16px;padding:20px;display:flex;flex-direction:column;gap:6px;background:#fff}
+.card .ic{width:40px;height:40px;border-radius:10px;background:var(--color-primary-5);display:grid;place-items:center;margin-bottom:8px}
+.card .ic .mi{color:var(--color-primary);font-size:22px}
+.card h3{font-size:16px;line-height:24px;font-weight:500;margin:0}
+.card p{margin:0;color:var(--text-secondary)}
+.card .btn-outlined{align-self:flex-start;margin-top:12px;border-radius:16px}
+
+.stack{position:relative;display:inline-flex;align-items:center;gap:8px;padding:4px 10px 4px 4px;border-radius:20px;color:var(--text-secondary);cursor:default}
+.stack:hover,.stack:focus{background:#F2F4F7;outline:none}
+.faces{display:inline-flex}
+.faces img{width:24px;height:24px;border-radius:6px;border:2px solid #fff;background:#fff;margin-left:-6px}
+.faces img:first-child{margin-left:0}
+.faces img.lost{filter:grayscale(1);opacity:.5}
+.stack .mf{font-size:16px;color:var(--color-green)}
+.stack.has-lost .mf{color:var(--color-red)}
+.stack.has-lost .stack-t{color:var(--color-red)}
+.stack-pop{display:none;position:absolute;top:calc(100% + 8px);right:0;width:380px;text-align:left;background:#fff;border:1px solid #E9ECF1;border-radius:12px;box-shadow:0 12px 32px rgba(16,24,40,.12);padding:10px 14px 12px;z-index:30;color:var(--text-primary)}
+.stack-pop::before{content:"";position:absolute;left:0;right:0;top:-10px;height:10px}
+.stack:hover .stack-pop,.stack:focus-within .stack-pop{display:block}
+.sp-row{display:flex;align-items:center;gap:10px;padding:6px 0;border-bottom:1px solid #F2F4F7}
+.sp-row img{width:20px;height:20px;border-radius:4px}
+.sp-row .l{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sp-row .ok{color:var(--text-secondary)} .sp-row .bad{color:var(--color-red)}
+.stack-pop .link{display:inline-block;margin-top:8px}
+.list{margin-top:32px;text-align:left}
+.list + .list{margin-top:32px}
+.sec-t{font-weight:500;font-size:16px;line-height:24px;margin:0 0 10px 4px;display:flex;align-items:center;gap:8px}
+.sec-t .cnt{font-weight:400;font-size:14px;background:var(--color-grey-10);border-radius:10px;padding:0 8px;line-height:20px}
+.todo{display:flex;flex-direction:column;gap:8px}
+.td{display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--border-default);border-radius:12px;background:#fff}
+.td.bad{background:var(--color-red-light);border-color:var(--color-status-red-bg)}
+.td.task{background:var(--color-primary-5);border-color:var(--color-primary-20,#CCDDF5)}
+.td.done{background:var(--color-green-light);border-color:var(--color-status-green-bg)}
+.td.bad .td-ic,.td.task .td-ic,.td.done .td-ic{background:#fff}
+
+.td-ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:var(--color-primary-5)}
+.td-ic .mi,.td-ic .mf{font-size:20px;color:var(--color-primary)}
+.td.bad .td-ic{background:var(--color-red-light)} .td.bad .td-ic .mi{color:var(--color-red)}
+.td.done .td-ic{background:var(--color-green-light)} .td.done .td-ic .mf{color:var(--color-green)}
+.td-x{flex:1;min-width:0}
+.td-t{font-weight:500}
+.td-d{color:var(--text-secondary);margin-top:2px}
+.td .btn-outlined{text-decoration:none;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;align-self:center;border-radius:16px;min-width:84px}
+.feed{padding:0 4px}
+.fd{display:flex;align-items:center;gap:12px;padding:8px 0;color:var(--text-secondary)}
+.fd .mi{font-size:18px;color:var(--color-grey-30)}
+.fd .l{flex:1;min-width:0;color:var(--text-primary)}
+.fd .when{white-space:nowrap}
+.allset{border:1px solid #E9ECF1;background:#fff;border-radius:16px;padding:22px 24px;display:flex;gap:16px;align-items:center;text-align:left}
+.allset .mf{font-size:32px;color:var(--color-green)}
+.allset b{display:block;font-weight:500;font-size:16px;line-height:24px}
+.allset .val{display:flex;gap:28px;margin-top:10px}
+.allset .val div{display:flex;flex-direction:column}
+.allset .val span{color:var(--text-secondary)}
+.allset .val strong{font-weight:400;font-size:20px;line-height:28px}
+.td.task .td-ic{background:var(--color-primary-5)}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--color-grey);color:#fff;padding:10px 16px;border-radius:8px;opacity:0;pointer-events:none;transition:opacity .15s;z-index:200}
+.toast.show{opacity:1}
+
+/* ---- flow additions ---- */
+.tabs .tab{background:none;border:0;border-bottom:2px solid transparent;font:inherit;cursor:pointer;padding:12px 16px;color:var(--text-primary)}
+.tabs .tab.active{border-bottom-color:var(--color-primary);color:var(--color-primary)}
+.tabs{display:flex;gap:0}
+.metrics{gap:12px;margin:24px 0 0}
+.m{min-width:150px}
+.m-a{border:1px solid var(--border-default);border-radius:12px;background:#fff;padding:10px 16px 12px}
+.m:hover .m-a,.m-a:focus-visible{background:#fff;border-color:var(--border-strong)}
+.m-v{font-size:20px;line-height:28px;margin-top:2px}
+.page{display:none}
+.page.on{display:block}
+.wide{max-width:1120px;margin:0 auto;padding:32px 32px 64px;position:relative;z-index:1}
+.ph{display:flex;align-items:flex-start;justify-content:space-between;gap:16px;margin-bottom:20px}
+.ph h1{font-size:28px;line-height:36px;font-weight:400;margin:0}
+.ph p{margin:4px 0 0;color:var(--text-secondary)}
+.crumb{color:var(--text-secondary);margin-bottom:6px}
+.crumb a{color:var(--text-link);text-decoration:none}.crumb a:hover{text-decoration:underline}
+.panel{background:#fff;border:1px solid var(--border-default);border-radius:12px;padding:0 0 4px}
+.panel .tabs{padding:0 16px;border-bottom:1px solid var(--border-default)}
+.tools{display:flex;align-items:center;gap:12px;padding:16px}
+.tools .input-search{width:320px}
+.chip-date{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--border-default);border-radius:16px;color:var(--text-secondary)}
+.tools .grow{flex:1}
+.synder-table{width:100%}
+.synder-table td,.synder-table th{white-space:nowrap}
+.synder-table tbody tr{cursor:pointer}
+.synder-table tbody tr:hover td{background:var(--color-grey-5)}
+.synder-table .num{text-align:right;font-variant-numeric:tabular-nums}
+.synder-table .sub{display:block;color:var(--text-secondary);white-space:normal;max-width:320px}
+.synder-table .tid{border-bottom:1px dotted var(--text-secondary)}
+.synder-table input[type=checkbox]{width:16px;height:16px;accent-color:var(--color-primary)}
+.bulk{display:flex;align-items:center;gap:12px;padding:8px 16px;background:var(--color-primary-5);border-top:1px solid var(--border-default);border-bottom:1px solid var(--border-default)}
+.bulk .grow{flex:1}
+.empty{padding:48px 16px;text-align:center;color:var(--text-secondary)}
+.empty .mf{font-size:32px;color:var(--color-green);display:block;margin:0 auto 8px}
+.msg{margin:0 16px 12px}
+.foot{padding:12px 16px;color:var(--text-secondary)}
+/* sync issues */
+.ig{display:grid;grid-template-columns:72px 1fr auto;gap:16px;align-items:start;padding:16px 20px;border-top:1px solid var(--border-light)}
+.ig:first-child{border-top:none}
+.ig .q{font-size:20px;line-height:28px;font-variant-numeric:tabular-nums}
+.ig .q small{display:block;font-size:14px;color:var(--text-secondary)}
+.ig .t{font-weight:500}
+.ig .why{margin-top:4px}
+.ig .raw{margin-top:6px;color:var(--text-secondary);font-family:ui-monospace,Menlo,monospace;font-size:13px}
+.ig .fix{margin-top:8px;display:flex;gap:6px;align-items:flex-start}
+.ig .fix .mi{font-size:18px;color:var(--color-primary);margin-top:1px}
+.ig .acts{display:flex;flex-direction:column;align-items:flex-end;gap:8px}
+.ig .acts a.link{white-space:nowrap}
+.ig.done{background:var(--color-green-light)}
+/* integrations */
+.int{display:flex;align-items:center;gap:14px;padding:14px 20px;border-top:1px solid var(--border-light)}
+.int:first-child{border-top:none}
+.int img{width:32px;height:32px;border-radius:6px}
+.int .x{flex:1;min-width:0}
+.int .n{font-weight:500}
+.int .d{color:var(--text-secondary)}
+.sec-h{font-weight:500;font-size:16px;margin:24px 0 10px}
+.sw-tog{display:inline-flex;align-items:center;gap:6px;margin-left:12px;color:#fff;cursor:pointer}
+.sw-tog input{accent-color:#fff}
+</style>
+</head>
+<body>
+<div class="variant-switch">
+  <span class="vs-label">State</span>
+  <div class="vs-opts" id="sw">
+    <button data-s="attention" class="on">1 · Needs attention</button>
+    <button data-s="tx">2 · Only failed</button>
+    <button data-s="clear">3 · All clear</button>
+    <button data-s="month">4 · Start of month</button>
+    <button data-s="first">5 · First import</button>
+  </div>
+  <label class="sw-tog"><input type="checkbox" id="revrec">RevRec on</label>
+  <span class="vs-note">Concept · sample data · every link works</span>
+</div>
+
+<div class="app">
+  <nav class="sb" aria-label="Main">
+    <button class="sb-org"><span class="av">MS</span><span class="nm">Maple Street Media</span><span class="mi">expand_more</span></button>
+    <div class="sb-scroll">
+      <div class="sb-sec">
+        <a class="sb-item" href="#dashboard" data-nav="dashboard"><span class="mi">space_dashboard</span><span class="lb">Dashboard</span></a>
+        <a class="sb-item" href="#transactions" data-nav="transactions"><span class="mi">swap_horiz</span><span class="lb">Transactions list</span></a>
+        <a class="sb-item" href="#sync-issues" data-nav="sync-issues"><span class="mi">build</span><span class="lb">Troubleshooting</span></a>
+        <a class="sb-item" data-go="Smart rules"><span class="mi">account_tree</span><span class="lb">Smart rules</span></a>
+        <a class="sb-item" data-go="Invoicing"><span class="mi">request_quote</span><span class="lb">Invoicing</span></a>
+        <a class="sb-item" data-go="Analytics"><span class="mi">trending_up</span><span class="lb">Analytics</span></a>
+        <a class="sb-item" data-go="Revenue recognition"><span class="mi">price_check</span><span class="lb">Revenue recognition</span></a>
+        <a class="sb-item" data-go="AI workflows"><span class="mi">auto_awesome</span><span class="lb">AI workflows</span></a>
+      </div>
+      <div class="sb-sec bottom">
+        <a class="sb-item" data-go="AI Hub"><span class="mi">hub</span><span class="lb">AI Hub</span></a>
+        <a class="sb-item" href="#integrations" data-nav="integrations"><span class="mi">settings</span><span class="lb">Organization settings</span></a>
+        <a class="sb-item" data-go="Settings"><span class="mi">tune</span><span class="lb">Settings</span></a>
+      </div>
+    </div>
+  </nav>
+  <div class="main">
+    <div class="top">
+      <div class="bar-left"><button class="tgl" aria-label="Collapse menu"><span class="mi">keyboard_double_arrow_left</span></button></div>
+      <span class="syncs" tabindex="0">Syncs left: <b id="syncs">850</b>
+        <span class="syncs-pop" role="tooltip"><span style="display:block">Syncs used this month</span><span class="meter"><span id="meter" style="width:58%"></span></span><span style="display:block;color:var(--text-secondary)" id="syncs-d">1,150 of 2,000 · refills on Jan 1</span><a class="link" href="#" data-go="Plans" style="display:inline-block;margin-top:8px">Add more syncs</a></span>
+      </span>
+      <span class="mi ic">notifications</span><span class="mi ic">help_outline</span><span class="mi ic">person</span>
+    </div>
+
+    <div class="content-scroll" id="stage">
+      <div class="bg" aria-hidden="true"><canvas id="bgc"></canvas></div>
+
+      <!-- DASHBOARD -->
+      <section class="page" id="p-dashboard">
+        <div class="toprow"><span class="pwrap"><button class="period" type="button" id="period" aria-haspopup="true" aria-expanded="false"></button><span class="pmenu" id="pmenu" role="menu" hidden></span></span></div>
+        <div class="center">
+          <h1 class="hello" id="hello"></h1>
+          <div class="metrics" id="metrics"></div>
+          <form class="ask" id="ask">
+            <span class="mi ask-ic">auto_awesome</span>
+            <input id="ask-in" autocomplete="off" aria-label="Ask Syndy">
+            <button class="send" type="submit" aria-label="Ask"><span class="mi">arrow_upward</span></button>
+          </form>
+          <div id="answer"></div>
+          <section class="list" id="todo"></section>
+        </div>
+      </section>
+
+      <!-- TRANSACTIONS LIST -->
+      <section class="page" id="p-transactions">
+        <div class="wide">
+          <div class="ph"><div><h1>Transactions list</h1><p>Transactions imported from your integrations and their sync status in your books.</p></div>
+            <button class="btn-outlined" data-go="Import historical data">Import historical data</button></div>
+          <div id="tx-msg"></div>
+          <div class="panel">
+            <div class="tabs" role="tablist" id="tabs"></div>
+            <div class="tools">
+              <input class="input input-search" id="search" placeholder="Search by customer, ID or amount" aria-label="Search">
+              <span class="chip-date"><span class="mi" style="font-size:18px">event</span>Transaction date: Last 90 days</span>
+              <span class="grow"></span>
+              <button class="btn-outlined" data-go="Filters"><span class="mi" style="font-size:18px;vertical-align:-4px">tune</span> Filters</button>
+            </div>
+            <div id="bulk"></div>
+            <div class="table-wrap"><table class="synder-table"><thead id="thead"></thead><tbody id="tbody"></tbody></table></div>
+            <div id="tx-empty"></div>
+            <div class="foot" id="tx-foot"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- SYNC ISSUES -->
+      <section class="page" id="p-sync-issues">
+        <div class="wide">
+          <div class="ph"><div><h1>Troubleshooting</h1><p>Find what stopped transactions from reaching your books, fix the cause, and sync them again.</p></div></div>
+          <div class="tabs" style="margin-bottom:16px"><button class="tab active">Synchronization issues <span class="tab-count" id="si-count"></span></button><button class="tab" data-go="Import activity log">Import activity log</button><button class="tab" data-go="Sync speed">Sync speed</button><button class="tab" data-go="Health check">Health check</button></div>
+          <div id="si-msg"></div>
+          <div class="panel" id="si-list"></div>
+          <p class="foot" style="padding-left:4px">Grouped by cause. Fix the cause first: syncing again without a fix fails with the same error.</p>
+        </div>
+      </section>
+
+      <!-- INTEGRATIONS -->
+      <section class="page" id="p-integrations">
+        <div class="wide">
+          <div class="crumb"><a href="#dashboard">Dashboard</a> / Organization settings</div>
+          <div class="ph"><div><h1>Integrations</h1><p>Where Synder imports your transactions from, and the books it syncs them to.</p></div>
+            <button class="btn" data-go="Add integration">Add integration</button></div>
+          <div id="int-msg"></div>
+          <div class="sec-h">Your books</div>
+          <div class="panel" id="int-books"></div>
+          <div class="sec-h">Integrations</div>
+          <div class="panel" id="int-list"></div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const LOGO = 'https://dashasyn.github.io/synder-prototypes/ui-kit/logos/';
+const ACC = { name: 'My lovely money (QuickBooks Online)', logo: 'quickbooks-square.svg' };
+const SRC0 = [
+  { id: 'stripe', name: 'My wonderful flowers (Stripe)', short: 'Stripe', logo: 'stripe-square.svg', n: 640 },
+  { id: 'shopify', name: 'My great bread (Shopify)', short: 'Shopify', logo: 'shopify-square.svg', n: 410 },
+  { id: 'amazon', name: 'My great bread (Amazon)', short: 'Amazon', logo: 'amazon-square.svg', n: 190 }
+];
+const GROUPS0 = [
+  { id: 'acc', n: 28, status: 'Failed', t: 'Income account not found in your books',
+    why: '28 Shopify sales use the account Shopify Sales. It was made inactive in QuickBooks Online on Dec 4.',
+    raw: 'Account was not found in your company (id 84)', fix: 'Reactivate Shopify Sales in QuickBooks Online, or pick another income account in Settings › Shopify.', fixLink: 'Settings · Shopify · Income account', fixable: true },
+  { id: 'prod', n: 9, status: 'Failed', t: 'Products not mapped',
+    why: '9 Amazon orders have products with no matching product in your books.',
+    raw: 'Product is not mapped: B07X… (ASIN)', fix: 'Match these products to products in your books.', fixLink: 'Product mapping', fixable: true },
+  { id: 'tax', n: 5, status: 'Rule failed', t: 'Tax is higher than the line amount',
+    why: '5 Stripe invoices have a tax line larger than the item. A Smart rule changes the tax before sync.',
+    raw: 'Tax amount cannot be greater than the line amount', fix: 'Check the Smart rule “Stripe EU VAT”, or ask support to look at these invoices.', fixLink: 'Smart rules · Stripe EU VAT', fixable: false }
+];
+const STATES = {
+  attention: { lost: ['stripe', 'amazon'], groups: ['acc', 'prod', 'tax'], health: 2, month: false, ready: 30 },
+  tx:        { lost: [], groups: ['acc', 'prod', 'tax'], health: 0, month: false, ready: 30 },
+  clear:     { lost: [], groups: [], health: 0, month: false, ready: 30 },
+  month:     { lost: [], groups: [], health: 0, month: true, ready: 30 },
+  first:     { first: true, lost: [], groups: [], health: 0, month: false, ready: 0 }
+};
+const PERIODS = [['Last 30 days', 1, 'Nov 10 – Dec 9, 2026'], ['Last 7 days', .25, 'Dec 3 – Dec 9, 2026'], ['This month', .3, 'Dec 1 – Dec 9, 2026'], ['Last month', 1.05, 'Nov 1 – Nov 30, 2026']];
+let S, pi = 0, tab = 'attention', q = '', sel = new Set();
+
+const fmt = n => Math.round(n).toLocaleString('en-US');
+const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const slug = s => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+const $ = id => document.getElementById(id);
+const toast = (t, ok) => { const e = $('toast'); e.textContent = t; e.style.background = ok ? 'var(--color-green)' : ''; e.classList.add('show'); clearTimeout(e._t); e._t = setTimeout(() => e.classList.remove('show'), 2200); };
+document.addEventListener('click', e => {
+  if (e.target.closest('.chart-card a, a.m-a, .syncs-pop a')) setTimeout(() => document.activeElement.blur(), 0);
+  const pm = $('pmenu'); if (pm && !e.target.closest('.pwrap')) pm.hidden = true;
+  const g = e.target.closest('[data-go]'); if (g) { e.preventDefault(); toast('Opens ' + g.getAttribute('data-go')); }
+});
+
+/* ---------- data ---------- */
+const TYPES = ['Payment', 'Order', 'Refund', 'Payout', 'Fee'];
+const CUST = ['Emma Lopez', 'Noah Kim', 'Bakery Bros LLC', 'Olivia Park', 'Liam Chen', 'Ava Rossi', 'Mia Novak', 'Lucas Meyer', 'Green Leaf Café', 'Sofia Diaz'];
+function makeTx(st) {
+  let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+  const tx = [], add = (status, src, group, k) => { for (let i = 0; i < k; i++) {
+    const d = 9 - Math.floor(rnd() * 28), date = d > 0 ? `Dec ${d}, 2026` : `Nov ${30 + d}, 2026`;
+    const type = group === 'prod' ? 'Order' : group === 'tax' ? 'Invoice' : TYPES[Math.floor(rnd() * 3)];
+    tx.push({ id: (src === 'stripe' ? 'ch_3Q' : src === 'shopify' ? '#' + (58000 + tx.length) + '-' : '114-') + Math.floor(rnd() * 9e6).toString(36).toUpperCase(),
+      src, type, cust: CUST[Math.floor(rnd() * CUST.length)], date, amt: (rnd() * 480 + 12) * (type === 'Refund' ? -1 : 1), status, group }); } };
+  for (const g of st.groups) { const G = GROUPS0.find(x => x.id === g); add(G.status, g === 'acc' ? 'shopify' : g === 'prod' ? 'amazon' : 'stripe', g, G.n); }
+  add('Ready to sync', 'stripe', null, Math.round(st.ready * .5)); add('Ready to sync', 'shopify', null, st.ready - Math.round(st.ready * .5));
+  if (!st.first) { add('In progress', 'shopify', null, 4); add('Synced with warnings', 'stripe', null, 3); add('Synced', 'stripe', null, 18); add('Synced', 'shopify', null, 12); add('Synced', 'amazon', null, 8); }
+  return tx;
+}
+function reset(name) {
+  const st = STATES[name];
+  S = { name, first: !!st.first, lost: [...st.lost], groups: GROUPS0.filter(g => st.groups.includes(g.id)).map(g => ({ ...g })), health: st.health, month: st.month,
+        revrec: $('revrec').checked, synced: st.first ? 0 : 1150, tx: makeTx(st), fixed: new Set(), flash: {} };
+  sel.clear(); q = ''; $('search').value = '';
+}
+const failed = () => S.tx.filter(t => t.group);
+const readyTx = () => S.tx.filter(t => t.status === 'Ready to sync');
+const srcName = id => SRC0.find(s => s.id === id).name;
+
+/* ---------- router ---------- */
+function route() {
+  const p = (location.hash || '#dashboard').slice(1);
+  const id = ['dashboard', 'transactions', 'sync-issues', 'integrations'].includes(p) ? p : 'dashboard';
+  document.querySelectorAll('.page').forEach(x => x.classList.toggle('on', x.id === 'p-' + id));
+  document.querySelectorAll('[data-nav]').forEach(a => a.classList.toggle('on', a.dataset.nav === id));
+  $('stage').scrollTop = 0; render();
+}
+addEventListener('hashchange', route);
+function go(hash, opts) { if (opts && opts.tab) tab = opts.tab; if (location.hash === '#' + hash) route(); else location.hash = hash; }
+
+/* ---------- dashboard ---------- */
+function renderDashboard() {
+  const p = PERIODS[pi], k = p[1];
+  const imp = 1240 * k, syn = S.synced * k;
+  const row = (l, v, href, dot, logo, note) => `<a class="cc-row" href="${href}">${dot ? `<span class="dot" style="background:${dot}"></span>` : ''}${logo ? `<img class="integration-logo" src="${LOGO + logo}" alt="">` : ''}<span class="l">${esc(l)}${note ? `<span class="note${/lost/i.test(note) ? '' : ' ok'}">${esc(note)}</span>` : ''}</span><span class="v">${v === null ? '' : fmt(v)}</span><span class="mi go">chevron_right</span></a>`;
+  const card = (t, d, rows, golabel, href) => `<div class="chart-card" role="dialog" aria-label="${esc(t)}"><div class="cc-t">${t}</div>${d ? `<div class="cc-d">${d}</div>` : ''}${rows ? `<div class="cc-rows">${rows}</div>` : ''}<a class="cc-go" href="${href}">${golabel}<span class="mi" style="font-size:18px">chevron_right</span></a></div>`;
+  const pb = $('period'); pb.innerHTML = `${p[0]} · ${p[2].split(',')[0]}<span class="mi" style="font-size:18px">expand_more</span>`;
+  const pm = $('pmenu');
+  pm.innerHTML = PERIODS.map((x, i) => `<button type="button" role="menuitemradio" aria-checked="${i === pi}" data-pi="${i}"><span>${x[0]}</span><span class="d">${x[2]}</span>${i === pi ? '<span class="mi">check</span>' : ''}</button>`).join('');
+  pb.onclick = e => { e.stopPropagation(); pm.hidden = !pm.hidden; };
+  pm.onclick = e => { const b = e.target.closest('[data-pi]'); if (!b) return; pi = +b.dataset.pi; pm.hidden = true; render(); };
+
+  const live = SRC0.filter(s => !S.lost.includes(s.id)).length;
+  const M = [
+    { t: 'Imported', v: imp, href: '#transactions', tab: 'all',
+      c: card(live < 3 ? `Imported from 3 integrations · ${3 - live} not importing` : 'Imported from 3 integrations', live < 3 ? '' : 'Last import 5 minutes ago',
+        SRC0.map(s => S.lost.includes(s.id) ? row(s.name, s.n * k, '#integrations', null, s.logo, 'Connection lost · last import Dec 7') : row(s.name, s.n * k, '#transactions', null, s.logo)).join(''), 'Open Transactions list', '#transactions') },
+    { t: 'Synced', v: syn, href: '#transactions', tab: 'synced',
+      c: card('Synced to your books', '', row(ACC.name, null, '#integrations', null, ACC.logo, 'Connected · last sync 9:12 today') + row('Synced', syn - 20 * k, '#transactions') + row('Synced with warnings', 20 * k, '#transactions', 'var(--color-yellow)'), 'Open synced transactions', '#transactions') }
+  ];
+  if (S.revrec) M.push({ t: 'Subscriptions', v: 312, href: '#', go: 'Revenue recognition · Subscriptions',
+      c: card('Revenue recognition', '312 subscriptions with activity this period. Balance: 1,240 credits.', '', 'Open Subscriptions', '#') });
+  $('metrics').innerHTML = (S.first ? '<div class="importing"><span class="spin"></span>Importing your last 2 months of transactions. This can take a few minutes.</div>' : '')
+    + M.map(m => S.first && m.t !== 'Subscriptions' ? `<div class="m"><div class="m-a" style="cursor:default"><div class="m-t">${m.t}</div><div class="m-v"><span class="sk"></span></div></div></div>`
+      : `<div class="m"><a class="m-a" href="${m.href}" ${m.go ? `data-go="${m.go}"` : `data-tab="${m.tab}"`}><div class="m-t">${m.t}</div><div class="m-v">${fmt(m.v)}</div></a>${m.c}</div>`).join('');
+  $('metrics').querySelectorAll('[data-tab]').forEach(a => a.onclick = () => { tab = a.dataset.tab; });
+
+  const h = new Date().getHours();
+  $('hello').textContent = S.first ? 'Welcome, Dalia! We’re bringing in your data.' : (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + ', Dalia!';
+
+  // To do
+  const list = [], f = failed().length, rd = readyTx().length;
+  const L = S.lost.map(srcName);
+  if (L.length) list.push({ kind: 'bad', icon: 'link_off', t: L.length === 1 ? L[0] + ' lost connection' : L.length + ' integrations lost connection', d: L.length > 1 ? L.join(', ') : '', b: 'Reconnect', href: '#integrations' });
+  if (f) list.push({ kind: 'bad', icon: 'error_outline', t: fmt(f) + ' transactions need attention', d: S.groups.length + (S.groups.length === 1 ? ' cause' : ' causes') + ' · biggest: ' + S.groups.slice().sort((a, b) => b.n - a.n)[0].t.toLowerCase(), b: 'Fix issues', href: '#sync-issues' });
+  if (S.health) list.push({ kind: 'bad', icon: 'monitor_heart', t: 'Health check found ' + S.health + ' problems', d: '', b: 'View problems', go: 'Troubleshooting · Health check' });
+  if (S.first) list.push({ kind: 'task', icon: 'tune', t: 'Explore your settings', d: 'See how Synder will record your transactions, and change it before the first sync.', b: 'Open Settings', go: 'Settings' });
+  if (rd) list.push({ kind: 'task', icon: 'sync', t: fmt(rd) + ' transactions are ready to sync', d: 'Not in your books yet · Auto-sync is off', b: 'Review and sync', href: '#transactions', tab: 'ready' });
+  if (S.month) list.push({ kind: 'task', icon: 'fact_check', t: 'Reconcile November', d: 'Check that your books match what your integrations paid out. Last reconciled: Oct 31.', b: 'Start', go: 'Transaction reconciliation' });
+  const hasBad = list.some(i => i.kind === 'bad');
+  const rows = list.map(i => `<div class="td ${i.kind}"><span class="td-ic"><span class="mi">${i.icon}</span></span><div class="td-x"><div class="td-t">${esc(i.t)}</div>${i.d ? `<div class="td-d">${esc(i.d)}</div>` : ''}</div><a class="btn-outlined btn-sm${i.kind === 'bad' ? ' btn-outlined-error' : ''}" href="${i.href || '#'}" ${i.go ? `data-go="${esc(i.go)}"` : ''} ${i.tab ? `data-tab="${i.tab}"` : ''}>${esc(i.b)}</a></div>`).join('');
+  const allset = `<div class="todo"><div class="td done"><span class="td-ic"><span class="mf">check_circle</span></span><div class="td-x"><div class="td-t">All set, no issues found</div><div class="td-d">Last synced 9:12 today</div></div></div></div>`;
+  $('todo').innerHTML = (hasBad || S.first ? '' : allset + (rows ? '<div style="height:20px"></div>' : '')) + (rows ? `<div class="sec-t">To do <span class="cnt">${list.length}</span></div><div class="todo">${rows}</div>` : '');
+  $('todo').querySelectorAll('[data-tab]').forEach(a => a.onclick = () => { tab = a.dataset.tab; });
+
+  const Q = S.first ? ['What will Synder do with my Stripe data?', 'How long does the first import take?']
+    : f ? ['Why did ' + f + ' transactions fail?', 'Which payouts don’t match my bank?', 'What changed since last week?']
+    : ['Compare my Stripe payouts with last month', 'How much did I pay in fees?', 'Which products sold best in November?'];
+  typeQ(Q);
+}
+function typeQ(Q) {
+  const inp = $('ask-in'); clearTimeout(window._qt);
+  const PRE = 'Ask Syndy: ', reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let qi = 0, ci = 0, dir = 1;
+  const tick = () => {
+    if (document.activeElement === inp || inp.value) { window._qt = setTimeout(tick, 600); return; }
+    const s = Q[qi];
+    if (reduce) { inp.placeholder = PRE + s; qi = (qi + 1) % Q.length; window._qt = setTimeout(tick, 10000); return; }
+    ci += dir; inp.placeholder = PRE + s.slice(0, ci);
+    let wait = dir > 0 ? 45 + Math.random() * 50 : 22;
+    if (dir > 0 && ci >= s.length) { dir = -1; wait = 3200; } else if (dir < 0 && ci <= 0) { dir = 1; qi = (qi + 1) % Q.length; wait = 400; }
+    window._qt = setTimeout(tick, wait);
+  };
+  inp.placeholder = PRE; tick();
+}
+$('ask').addEventListener('submit', e => {
+  e.preventDefault(); const inp = $('ask-in'), qq = inp.value.trim() || inp.placeholder.replace('Ask Syndy: ', '');
+  const f = failed().length;
+  const a = /fail/.test(qq) && f ? `<p>They come from ${S.groups.length} causes:</p><ul>${S.groups.map(g => `<li><b>${g.n}</b> · ${esc(g.t)}</li>`).join('')}</ul><p><a class="link" href="#sync-issues">See causes and fixes in Synchronization issues</a></p>`
+    : '<p>Syndy answers here from your own data, with links to the transactions behind the answer.</p>';
+  $('answer').innerHTML = `<div class="answer"><div class="q">${esc(qq)}</div>${a}</div>`; inp.value = '';
+});
+
+/* ---------- transactions list ---------- */
+const TABS = [
+  ['all', 'All', () => true],
+  ['attention', 'Needs attention', t => !!t.group],
+  ['ready', 'Ready to sync', t => t.status === 'Ready to sync'],
+  ['progress', 'In progress', t => t.status === 'In progress'],
+  ['synced', 'Synced', t => /^Synced/.test(t.status)],
+  ['archived', 'Archived', () => false]
+];
+const chip = s => `<span class="status ${s === 'Synced' ? 'status-green' : s === 'Synced with warnings' ? 'status-yellow' : s === 'Ready to sync' ? 'status-blue' : s === 'In progress' ? 'status-grey' : 'status-red'}">${s}</span>`;
+function renderTx() {
+  const T = TABS.find(x => x[0] === tab) || TABS[0];
+  $('tabs').innerHTML = TABS.map(x => { const c = S.tx.filter(x[2]).length; return `<button class="tab${x[0] === tab ? ' active' : ''}" data-t="${x[0]}" role="tab">${x[1]}${x[0] !== 'all' && x[0] !== 'archived' && c ? ` <span class="tab-count">${fmt(c)}</span>` : ''}</button>`; }).join('');
+  $('tabs').onclick = e => { const b = e.target.closest('[data-t]'); if (!b) return; tab = b.dataset.t; sel.clear(); renderTx(); };
+  let rows = S.tx.filter(T[2]);
+  if (q) { const s = q.toLowerCase(); rows = rows.filter(t => t.id.toLowerCase().includes(s) || t.cust.toLowerCase().includes(s) || Math.abs(t.amt).toFixed(2).includes(s)); }
+  const shown = rows.slice(0, 50);
+  const canSync = shown.some(t => t.status === 'Ready to sync' || t.group);
+  // bulk bar replaces the header
+  if (sel.size) {
+    const ready = [...sel].filter(i => S.tx[i] && (S.tx[i].status === 'Ready to sync' || S.tx[i].group)).length;
+    $('bulk').innerHTML = `<div class="bulk"><b>${fmt(sel.size)} selected</b><span class="btn-joined"><button class="btn-outlined btn-sm" id="b-sync">Sync${ready !== sel.size ? ` ${fmt(ready)} eligible` : ''}</button><button class="btn-outlined btn-sm" data-go="Archive">Archive</button><button class="btn-outlined btn-sm" data-go="Rollback">Rollback</button></span><span class="grow"></span><a class="link" href="#" id="b-clear">Clear selection</a></div>`;
+    $('b-sync').onclick = () => bulkSync([...sel]);
+    $('b-clear').onclick = e => { e.preventDefault(); sel.clear(); renderTx(); };
+    $('thead').innerHTML = '';
+  } else {
+    $('bulk').innerHTML = '';
+    $('thead').innerHTML = `<tr><th style="width:32px"><input type="checkbox" id="all" aria-label="Select all"></th><th>Transaction</th><th>Integration</th><th>Customer</th><th>Date</th><th class="num">Amount</th><th>Status</th><th></th></tr>`;
+  }
+  const idx = t => S.tx.indexOf(t);
+  $('tbody').innerHTML = shown.map(t => `<tr data-i="${idx(t)}" class="${S.flash[idx(t)] ? 'flash' : ''}"><td><input type="checkbox" ${sel.has(idx(t)) ? 'checked' : ''} aria-label="Select"></td>
+    <td><span class="tid">${esc(t.id)}</span><span class="sub">${t.type}</span></td><td>${esc(SRC0.find(s => s.id === t.src).short)}</td><td>${esc(t.cust)}</td><td>${t.date}</td>
+    <td class="num">${t.amt < 0 ? '−' : ''}$${Math.abs(t.amt).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ',')}</td>
+    <td>${chip(t.status)}${t.group ? `<span class="sub">${esc(GROUPS0.find(g => g.id === t.group).t)}</span>` : ''}</td>
+    <td>${t.group ? `<a class="link" href="#sync-issues">How to fix</a>` : t.status === 'Ready to sync' ? `<a class="link" href="#" data-sync="${idx(t)}">Sync</a>` : /^Synced/.test(t.status) ? `<a class="link" href="#" data-go="${esc(ACC.name)} · ${esc(t.id)}">Show in QuickBooks Online</a>` : ''}</td></tr>`).join('');
+  const allBox = $('all'); if (allBox) allBox.onchange = () => { shown.forEach(t => allBox.checked ? sel.add(idx(t)) : sel.delete(idx(t))); renderTx(); };
+  $('tbody').onclick = e => {
+    const tr = e.target.closest('tr'); if (!tr) return; const i = +tr.dataset.i;
+    if (e.target.matches('input[type=checkbox]')) { e.target.checked ? sel.add(i) : sel.delete(i); renderTx(); return; }
+    const s1 = e.target.closest('[data-sync]'); if (s1) { e.preventDefault(); bulkSync([+s1.dataset.sync]); return; }
+    if (e.target.closest('a')) return;
+    toast('Opens Sync details · ' + S.tx[i].id);
+  };
+  $('tx-empty').innerHTML = rows.length ? '' : `<div class="empty"><span class="mf">check_circle</span>${tab === 'attention' ? 'No transactions need attention.' : tab === 'ready' ? 'Nothing is waiting. Everything is in your books.' : q ? 'No transactions match your search.' : 'No transactions here.'}</div>`;
+  $('tx-foot').textContent = rows.length ? `Showing ${Math.min(50, rows.length)} of ${fmt(rows.length)} · ${tab === 'ready' && canSync ? 'Select transactions and click Sync, or sync one row at a time.' : tab === 'attention' ? 'Each failed transaction links to its cause in Synchronization issues.' : ''}` : '';
+}
+$('search').addEventListener('input', e => { q = e.target.value.trim(); renderTx(); });
+function bulkSync(ids) {
+  const el = ids.map(i => S.tx[i]).filter(t => t.status === 'Ready to sync' || t.group);
+  if (!el.length) { toast('Nothing to sync in the selection.'); return; }
+  $('tx-msg').innerHTML = `<div class="alert alert-info alert-progress msg" style="margin:0 0 16px"><span class="spin"></span><div><span class="alert-title">Sync is in progress…</span>Syncing ${fmt(el.length)} transactions to your books. You can leave this page.</div></div>`;
+  sel.clear(); renderTx();
+  setTimeout(() => {
+    let ok = 0, bad = 0;
+    el.forEach(t => { if (t.group) { const G = S.groups.find(g => g.id === t.group); if (G && (S.fixed.has(G.id))) { t.status = 'Synced'; t.group = null; ok++; } else bad++; } else { t.status = 'Synced'; ok++; } S.flash[S.tx.indexOf(t)] = 1; });
+    S.synced += ok; recountGroups();
+    $('tx-msg').innerHTML = `<div class="alert ${bad ? 'alert-warning' : 'alert-success'}" style="margin:0 0 16px"><span class="mi">${bad ? 'warning_amber' : 'check_circle'}</span><div><span class="alert-title">${fmt(ok)} synced to your books${bad ? `, ${fmt(bad)} failed again` : ''}</span>${bad ? 'They failed with the same error. <a class="link" href="#sync-issues">Fix the cause first</a>.' : 'Done at ' + new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) + '.'}</div></div>`;
+    renderTx(); setTimeout(() => { S.flash = {}; }, 50);
+  }, 1600);
+}
+function recountGroups() { S.groups.forEach(g => g.n = S.tx.filter(t => t.group === g.id).length); S.groups = S.groups.filter(g => g.n > 0); }
+
+/* ---------- synchronization issues ---------- */
+function renderIssues() {
+  const total = failed().length;
+  $('si-count').textContent = total ? fmt(total) : '';
+  $('si-list').innerHTML = S.groups.length ? S.groups.slice().sort((a, b) => b.n - a.n).map(g => `<div class="ig${S.fixed.has(g.id) ? ' fixed' : ''}" data-g="${g.id}">
+      <div class="q">${fmt(g.n)}<small>transactions</small></div>
+      <div><div class="t">${esc(g.t)} ${chip(g.status)}</div><div class="why">${esc(g.why)}</div>
+        <div class="fix"><span class="mi">build</span><div><b>How to fix:</b> ${esc(g.fix)} <a class="link" href="#" data-fix="${g.id}">${g.fixable ? 'Fix it' : 'Open'} in ${esc(g.fixLink.split(' · ')[0])}</a></div></div>
+        <div class="raw">Error from your books: ${esc(g.raw)}</div></div>
+      <div class="acts">${S.fixed.has(g.id) ? '<span class="status status-blue">Fixed, ready to sync again</span>' : ''}
+        <button class="btn${S.fixed.has(g.id) ? '' : '-outlined'} btn-sm" data-resync="${g.id}">Sync ${fmt(g.n)} again</button>
+        <a class="link" href="#transactions" data-see="${g.id}">See transactions</a></div></div>`).join('')
+    : `<div class="empty"><span class="mf">check_circle</span>No synchronization issues. Every imported transaction reached your books or is on its way.</div>`;
+  $('si-list').onclick = e => {
+    const fx = e.target.closest('[data-fix]'); if (fx) { e.preventDefault(); const g = S.groups.find(x => x.id === fx.dataset.fix);
+      if (g.fixable) { S.fixed.add(g.id); toast('Opens ' + g.fixLink + '. In this prototype the fix is applied.'); } else toast('Opens ' + g.fixLink); renderIssues(); return; }
+    const rs = e.target.closest('[data-resync]'); if (rs) { resyncGroup(rs.dataset.resync); return; }
+    const see = e.target.closest('[data-see]'); if (see) { tab = 'attention'; q = ''; }
+  };
+}
+function resyncGroup(id) {
+  const g = S.groups.find(x => x.id === id), ids = S.tx.map((t, i) => t.group === id ? i : -1).filter(i => i >= 0);
+  $('si-msg').innerHTML = `<div class="alert alert-info alert-progress" style="margin:0 0 16px"><span class="spin"></span><div><span class="alert-title">Sync is in progress…</span>Syncing ${fmt(ids.length)} transactions: ${esc(g.t.toLowerCase())}.</div></div>`;
+  setTimeout(() => {
+    if (S.fixed.has(id)) {
+      ids.forEach(i => { S.tx[i].status = 'Synced'; S.tx[i].group = null; }); S.synced += ids.length; recountGroups();
+      $('si-msg').innerHTML = `<div class="alert alert-success" style="margin:0 0 16px"><span class="mi">check_circle</span><div><span class="alert-title">${fmt(ids.length)} transactions synced to your books!</span>The group is gone from the list.</div></div>`;
+    } else {
+      $('si-msg').innerHTML = `<div class="alert alert-warning" style="margin:0 0 16px"><span class="mi">warning_amber</span><div><span class="alert-title">${fmt(ids.length)} failed again with the same error</span>Syncing again doesn't help until the cause is fixed. ${esc(g.fix)}</div></div>`;
+    }
+    renderIssues();
+  }, 1500);
+}
+
+/* ---------- integrations ---------- */
+function renderIntegrations() {
+  $('int-books').innerHTML = `<div class="int"><img src="${LOGO + ACC.logo}" alt=""><div class="x"><div class="n">${esc(ACC.name)}</div><div class="d">Last sync 9:12 today</div></div><span class="status status-green">Connected</span><a class="link" href="#" data-go="Settings · ${esc(ACC.name)}">Settings</a></div>`;
+  $('int-list').innerHTML = SRC0.map(s => { const lost = S.lost.includes(s.id); return `<div class="int"><img src="${LOGO + s.logo}" alt=""><div class="x"><div class="n">${esc(s.name)}</div><div class="d">${lost ? 'Connection lost on Dec 7, 14:20. Nothing new is imported.' : 'Last import 5 minutes ago'}</div></div>
+    ${lost ? `<span class="status status-red">Connection lost</span><button class="btn btn-sm" data-rc="${s.id}">Reconnect</button>` : `<span class="status status-green">Connected</span><a class="link" href="#" data-go="Settings · ${esc(s.name)}">Settings</a>`}</div>`; }).join('');
+  $('int-list').onclick = e => { const b = e.target.closest('[data-rc]'); if (!b) return; b.disabled = true; b.textContent = 'Reconnecting…';
+    setTimeout(() => { S.lost = S.lost.filter(x => x !== b.dataset.rc); $('int-msg').innerHTML = ''; toast(srcName(b.dataset.rc) + ' reconnected! Synder imports what you missed.', true); renderIntegrations(); }, 1200); };
+}
+
+/* ---------- render ---------- */
+function render() {
+  const used = S.first ? 0 : 1150;
+  $('syncs').textContent = fmt(2000 - used); $('meter').style.width = (used / 20) + '%';
+  $('syncs-d').textContent = fmt(used) + ' of 2,000 · refills on Jan 1';
+  const id = (location.hash || '#dashboard').slice(1);
+  if (id === 'transactions') renderTx(); else if (id === 'sync-issues') renderIssues(); else if (id === 'integrations') renderIntegrations(); else renderDashboard();
+}
+$('sw').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return;
+  [...e.currentTarget.children].forEach(x => x.classList.toggle('on', x === b)); reset(b.dataset.s); $('tx-msg').innerHTML = $('si-msg').innerHTML = ''; go('dashboard'); });
+$('revrec').addEventListener('change', () => { S.revrec = $('revrec').checked; render(); });
+reset('attention'); route();
+}
+
+/* Background: dotted grid that leans away from the cursor, a soft blue glow that follows it,
+   no globe. Static when reduced motion is on. */
+{
+  const stage = document.getElementById('stage'), cv = document.getElementById('bgc'), cx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, dpr = 1, mx = -999, my = -999, gx = -999, gy = -999, rot = 0, last = 0;
+  function size() { dpr = Math.min(2, devicePixelRatio || 1); W = stage.clientWidth; H = stage.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function draw() {
+    cx.clearRect(0, 0, W, H);
+    // glow
+    if (gx > -500) { const g = cx.createRadialGradient(gx, gy, 0, gx, gy, 320); g.addColorStop(0, 'rgba(0,83,204,0.045)'); g.addColorStop(1, 'rgba(0,83,204,0)'); cx.fillStyle = g; cx.fillRect(gx - 320, gy - 320, 640, 640); }
+    // dotted grid
+    const S = 24;
+    for (let y = S / 2; y < H; y += S) for (let x = S / 2; x < W; x += S) {
+      const dx = x - mx, dy = y - my, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 140) { const f = 1 - d / 140, px = x + dx / (d || 1) * f * 3, py = y + dy / (d || 1) * f * 3;
+        cx.fillStyle = `rgba(0,83,204,${0.14 + f * 0.16})`; cx.beginPath(); cx.arc(px, py, 0.9 + f * 0.5, 0, 6.283); cx.fill(); }
+      else { cx.fillStyle = 'rgba(107,119,140,0.28)'; cx.fillRect(x - .75, y - .75, 1.5, 1.5); }
+    }
+  }
+  function loop(ts) {
+    if (!document.hidden) {
+      if (ts - last > 33) { last = ts; gx += (mx - gx) * 0.12; gy += (my - gy) * 0.12; draw(); }
+    }
+    requestAnimationFrame(loop);
+  }
+  stage.addEventListener('mousemove', e => { const r = stage.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; if (gx < -500) { gx = mx; gy = my; } if (reduce) draw(); });
+  stage.addEventListener('mouseleave', () => { mx = my = -999; gx = gy = -999; if (reduce) draw(); });
+  new ResizeObserver(() => { size(); draw(); }).observe(stage);
+  size(); draw(); if (!reduce) requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
