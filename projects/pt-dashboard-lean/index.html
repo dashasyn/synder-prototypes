@@ -56,13 +56,18 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
 .meter span{display:block;height:100%;background:var(--color-primary)}
 
 /* ---- content ---- */
-.content-scroll{flex:1;overflow:auto}
+.content-scroll{flex:1;overflow:auto;position:relative;background:linear-gradient(180deg,#F5F8FD 0%,#FAFBFE 45%,#FFFFFF 100%)}
+.bg{position:sticky;top:0;display:block;width:100%;height:0;overflow:visible;z-index:0;pointer-events:none}
+.bg canvas{position:absolute;left:0;top:0;pointer-events:none}
+.content-scroll>.toprow,.content-scroll>.center{position:relative;z-index:1}
+.ask{background:#fff}
+.todo,.allset{background:#fff}
 .metrics{display:flex;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:20px;margin:20px -120px 0}
 .metrics .nums{display:contents}
 .metrics .sep{width:1px;height:36px;background:#E9ECF1;margin:8px 0 0}
-.toprow{padding:16px 24px 0}
+.toprow{padding:16px 24px 0;display:flex;justify-content:flex-end;position:relative;z-index:2}
 .pwrap{position:relative;display:inline-block}
-.pmenu{position:absolute;top:calc(100% + 4px);left:0;z-index:50;min-width:320px;white-space:nowrap;background:#fff;border:1px solid var(--border-default);border-radius:4px;box-shadow:var(--shadow-menu);padding:4px 0}
+.pmenu{position:absolute;top:calc(100% + 4px);right:0;z-index:50;min-width:320px;white-space:nowrap;background:#fff;border:1px solid var(--border-default);border-radius:4px;box-shadow:var(--shadow-menu);padding:4px 0}
 .pmenu[hidden]{display:none}
 .pmenu button{display:flex;align-items:center;gap:8px;width:100%;border:none;background:none;font:inherit;color:var(--text-primary);padding:8px 12px;cursor:pointer;text-align:left}
 .pmenu button:hover{background:var(--color-grey-5)}
@@ -214,7 +219,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
     <button data-s="month">4 · Start of month</button>
     <button data-s="first">5 · First import</button>
   </div>
-  <span class="vs-note">Concept · numbers are examples · hover the numbers, logos and Syncs left</span>
+  <span class="vs-note">Concept · numbers are examples · hover the numbers and logos, move the cursor over the page</span>
 </div>
 
 <div class="app">
@@ -250,7 +255,8 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
       <span class="mi ic">person</span>
     </div>
 
-    <div class="content-scroll">
+    <div class="content-scroll" id="stage">
+      <div class="bg" aria-hidden="true"><canvas id="bgc"></canvas></div>
       <div class="toprow"><span class="pwrap"><button class="period" type="button" id="period" aria-haspopup="true" aria-expanded="false"></button><span class="pmenu" id="pmenu" role="menu" hidden></span></span></div>
       <div class="center">
         <h1 class="hello" id="hello">Good evening, Dalia!</h1>
@@ -308,22 +314,17 @@ function renderMetrics(s) {
   const live = SOURCES.filter((x, i) => x.n && !s.lost.includes(i)).length, srcTotal = SOURCES.filter(x => x.n).length;
   const srcRows = SOURCES.map((x, i) => x.n ? row(x.name, x.n * k, 'Transactions list · ' + x.name, null, x.logo, s.lost.includes(i) ? 'Connection lost · last import Dec 7' : '') : '').join('');
   const M = [
-    { t: 'Imported', v: imp, chg: 12, go: 'Transactions list · All',
+    { t: 'Imported', v: imp, go: 'Transactions list · All',
       c: card(live < srcTotal ? `Imported from ${srcTotal} sources · ${srcTotal - live} not importing` : `Imported from ${srcTotal} sources`, live < srcTotal ? '' : 'Last import 5 minutes ago', srcRows, 'Open Transactions list', 'Transactions list · All') },
-    { t: 'Synced', v: syn, chg: 9, go: 'Transactions list · Synced',
+    { t: 'Synced', v: syn, go: 'Transactions list · Synced',
       c: card('Synced to your books', '', row('Synced', syn - 20 * k, 'Transactions list · Synced', 'var(--color-green)') + row('Synced with warnings', 20 * k, 'Transactions list · Synced with warnings', 'var(--color-yellow)'), 'Open synced transactions', 'Transactions list · Synced') },
     { now: true, t: 'Ready to sync', v: 30, go: 'Transactions list · Ready to sync',
       c: card('Waiting for the next automatic sync', 'Open them to sync now if you need them in your books today.', '', 'Open ready transactions', 'Transactions list · Ready to sync') },
-    { now: true, t: 'In progress', v: 18, go: 'Transactions list · In progress',
-      c: card('Syncing right now', 'They move to Synced in a few minutes.', '', 'Open transactions in progress', 'Transactions list · In progress') },
-    { now: true, t: 'Needs attention', v: f, bad: f > 0, go: 'Transactions list · Needs attention',
-      c: f ? card('Not in your books yet', 'Open a reason to see only those transactions.', s.failed.map(r => row(r[1], r[0], 'Transactions list · ' + r[1], 'var(--color-red)')).join(''), 'Open all failed transactions', 'Transactions list · Needs attention')
-           : card('Nothing failed', 'Everything synced or is on its way.', '', 'Open Transactions list', 'Transactions list · All') }
+    // In progress and Needs attention live below: In progress is rarely acted on, failures are a To do row
   ];
   const html = s.first
     ? M.map(m => `<div class="m"><div class="m-a" style="cursor:default"><div class="m-t">${m.t}</div><div class="m-v"><span class="sk"></span></div></div></div>`).join('')
-    : M.map((m, i) => (m.now && !M[i - 1].now ? '<span class="sep" title="Left: selected period · Right: as of now"></span>' : '')
-        + `<div class="m${m.bad ? ' bad' : ''}"><a class="m-a" href="#${slug(m.go)}" data-go="${m.go}"><div class="m-t">${m.t}</div><div class="m-v">${fmt(m.v)}${m.chg ? `<span class="chg up">↑ ${m.chg}%</span>` : ''}</div></a>${m.c}</div>`).join('');
+    : M.map((m, i) => `<div class="m${m.bad ? ' bad' : ''}"><a class="m-a" href="#${slug(m.go)}" data-go="${m.go}"><div class="m-t">${m.t}</div><div class="m-v">${fmt(m.v)}${m.chg ? `<span class="chg up">↑ ${m.chg}%</span>` : ''}</div></a>${m.c}</div>`).join('');
   document.getElementById('metrics').innerHTML = (s.first ? '<div class="importing"><span class="spin"></span>Importing your last 2 months of transactions. This can take a few minutes.</div>' : '') + html;
   const pm = document.getElementById('pmenu');
   pm.innerHTML = PERIODS.map((x, i) => `<button type="button" role="menuitemradio" aria-checked="${i === pi}" data-pi="${i}"><span>${x[0]}</span><span class="d">${x[2]}</span>${i === pi ? '<span class="mi">check</span>' : ''}</button>`).join('');
@@ -361,9 +362,21 @@ function renderCenter(s) {
   const Q = s.first ? ['What will Synder do with my Stripe data?', 'How long does the first import take?', 'Which integrations should I connect?']
     : sum(s.failed) ? ['Why did 42 transactions fail?', 'Which payouts don’t match my bank?', 'What changed since last week?', 'How do I fix “Account was not found”?']
     : ['Compare my Stripe payouts with last month', 'What were my biggest refunds this month?', 'How much did I pay in fees?', 'Which products sold best in November?'];
-  const inp = document.getElementById('ask-in'); let qi = 0;
-  inp.placeholder = 'Ask Syndy: ' + Q[0];
-  clearInterval(window._qt); window._qt = setInterval(() => { if (document.activeElement === inp || inp.value) return; qi = (qi + 1) % Q.length; inp.placeholder = 'Ask Syndy: ' + Q[qi]; }, 12000);
+  const inp = document.getElementById('ask-in');
+  clearTimeout(window._qt);
+  const PRE = 'Ask Syndy: ', reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let qi = 0, ci = 0, dir = 1;
+  const tick = () => {
+    if (document.activeElement === inp || inp.value) { window._qt = setTimeout(tick, 600); return; }
+    const q = Q[qi];
+    if (reduce) { inp.placeholder = PRE + q; qi = (qi + 1) % Q.length; window._qt = setTimeout(tick, 10000); return; }
+    ci += dir; inp.placeholder = PRE + q.slice(0, ci);
+    let wait = dir > 0 ? 45 + Math.random() * 50 : 22;
+    if (dir > 0 && ci >= q.length) { dir = -1; wait = 3200; }
+    else if (dir < 0 && ci <= 0) { dir = 1; qi = (qi + 1) % Q.length; wait = 400; }
+    window._qt = setTimeout(tick, wait);
+  };
+  inp.placeholder = PRE; tick();
   document.getElementById('answer').innerHTML = '';
 
   const rows = list.map(i => `<div class="td ${i.kind}"><span class="td-ic"><span class="mi">${i.icon}</span></span><div class="td-x"><div class="td-t">${esc(i.t)}</div>${i.d ? `<div class="td-d">${esc(i.d)}</div>` : ''}</div><a class="btn-outlined btn-sm${i.kind === 'bad' ? ' btn-outlined-error' : ''}" href="#${slug(i.go)}" data-go="${esc(i.go)}">${esc(i.b)}</a></div>`).join('');
@@ -371,8 +384,8 @@ function renderCenter(s) {
   const allset = `<div class="allset"><span class="mf">check_circle</span><div><b>You’re all set. Synder is keeping your books up to date.</b>
       <div class="val"><div><span>Synced for you</span><strong>${fmt(s.synced * k)}</strong></div><div><span>Time saved</span><strong>${fmt(s.synced * k * 1.1 / 60)} h</strong></div><div><span>Last sync</span><strong>9:12 today</strong></div></div></div></div>`;
   document.getElementById('todo').innerHTML = s.first
-    ? `<div class="todo">${rows}</div>`
-    : (hasBad ? '' : allset + (rows ? '<div style="height:16px"></div>' : '')) + (rows ? `<div class="todo">${rows}</div>` : '');
+    ? `<div class="sec-t">To do <span class="cnt">${list.length}</span></div><div class="todo">${rows}</div>`
+    : (hasBad ? '' : allset + (rows ? '<div style="height:24px"></div>' : '')) + (rows ? `<div class="sec-t">To do <span class="cnt">${list.length}</span></div><div class="todo">${rows}</div>` : '');
 }
 
 const ANSWER = '<p>Most of them have one cause:</p><ul><li><b>28</b> sales use the account “Shopify Sales”, which was deleted in QuickBooks Online on Dec 4.</li><li><b>9</b> Amazon orders have products that aren’t mapped yet.</li><li><b>5</b> have other errors.</li></ul><p>Pick another income account in Settings, then resync the 28. <a class="link" href="#" data-go="Transactions list · Account was not found">Open the 28 transactions</a></p>';
@@ -395,6 +408,48 @@ document.getElementById('sw').addEventListener('click', e => {
   cur = b.dataset.s; render();
 });
 render();
+}
+
+/* Background: dotted grid that leans away from the cursor, a soft blue glow that follows it,
+   and a slowly turning dotted globe in the top-right corner. Static when reduced motion is on. */
+{
+  const stage = document.getElementById('stage'), cv = document.getElementById('bgc'), cx = cv.getContext('2d');
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let W = 0, H = 0, dpr = 1, mx = -999, my = -999, gx = -999, gy = -999, rot = 0, last = 0;
+  const N = 900, PTS = [];
+  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.399963; PTS.push([Math.cos(th) * r, y, Math.sin(th) * r]); }
+  function size() { dpr = Math.min(2, devicePixelRatio || 1); W = stage.clientWidth; H = stage.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
+  function draw() {
+    cx.clearRect(0, 0, W, H);
+    // glow
+    if (gx > -500) { const g = cx.createRadialGradient(gx, gy, 0, gx, gy, 320); g.addColorStop(0, 'rgba(0,83,204,0.07)'); g.addColorStop(1, 'rgba(0,83,204,0)'); cx.fillStyle = g; cx.fillRect(gx - 320, gy - 320, 640, 640); }
+    // dotted grid
+    const S = 24;
+    for (let y = S / 2; y < H; y += S) for (let x = S / 2; x < W; x += S) {
+      const dx = x - mx, dy = y - my, d = Math.sqrt(dx * dx + dy * dy);
+      if (d < 140) { const f = 1 - d / 140, px = x + dx / (d || 1) * f * 6, py = y + dy / (d || 1) * f * 6;
+        cx.fillStyle = `rgba(0,83,204,${0.18 + f * 0.45})`; cx.beginPath(); cx.arc(px, py, 1 + f * 1.2, 0, 6.283); cx.fill(); }
+      else { cx.fillStyle = 'rgba(107,119,140,0.16)'; cx.fillRect(x - .75, y - .75, 1.5, 1.5); }
+    }
+    // dotted globe, top-right, partly off-screen
+    const R = Math.min(260, W * 0.22), ox = W - R * 0.45, oy = R * 0.55, c = Math.cos(rot), s = Math.sin(rot), tilt = 0.35, ct = Math.cos(tilt), st = Math.sin(tilt);
+    for (const [x0, y0, z0] of PTS) {
+      const x = x0 * c + z0 * s, z1 = -x0 * s + z0 * c, y = y0 * ct - z1 * st, z = y0 * st + z1 * ct;
+      if (z < -0.15) continue;
+      const a = 0.12 + (z + 0.15) * 0.42;
+      cx.fillStyle = `rgba(0,83,204,${a.toFixed(3)})`; cx.fillRect(ox + x * R - .9, oy + y * R - .9, 1.8, 1.8);
+    }
+  }
+  function loop(ts) {
+    if (!document.hidden) {
+      if (ts - last > 33) { last = ts; rot += 0.0025; gx += (mx - gx) * 0.12; gy += (my - gy) * 0.12; draw(); }
+    }
+    requestAnimationFrame(loop);
+  }
+  stage.addEventListener('mousemove', e => { const r = stage.getBoundingClientRect(); mx = e.clientX - r.left; my = e.clientY - r.top; if (gx < -500) { gx = mx; gy = my; } if (reduce) draw(); });
+  stage.addEventListener('mouseleave', () => { mx = my = -999; gx = gy = -999; if (reduce) draw(); });
+  new ResizeObserver(() => { size(); draw(); }).observe(stage);
+  size(); draw(); if (!reduce) requestAnimationFrame(loop);
 }
 </script>
 </body>
