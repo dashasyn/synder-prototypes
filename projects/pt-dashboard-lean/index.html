@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dashboard · lean concept — Synder</title>
-<meta name="claude:search" content="Concept of a lean, centred Synder Per transaction dashboard in the new sidebar and top bar style. A greeting with a row of transaction counts by status under it, details on hover, a compact Ask Syndy input, and a To do list of up to three issues plus reminders. Connected integrations sit as grouped logos in the top bar. A switcher shows five states.">
+<meta name="claude:search" content="Concept of a lean, centred Synder Per transaction dashboard in the new sidebar and top bar style. A greeting with three transaction counts (imported, synced, ready to sync) whose hover menus show integration and accounting details, a typing Ask Syndy prompt, and a To do list of tinted rows: red issues, blue reminders, green all set. A subtle dotted background reacts to the cursor. A switcher shows five states.">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined">
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
@@ -61,7 +61,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
 .bg canvas{position:absolute;left:0;top:0;pointer-events:none}
 .content-scroll>.toprow,.content-scroll>.center{position:relative;z-index:1}
 .ask{background:#fff}
-.todo,.allset{background:#fff}
+
 .metrics{display:flex;justify-content:center;align-items:flex-start;flex-wrap:wrap;gap:20px;margin:20px -120px 0}
 .metrics .nums{display:contents}
 .metrics .sep{width:1px;height:36px;background:#E9ECF1;margin:8px 0 0}
@@ -105,6 +105,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
 .cc-row:hover .l{text-decoration:underline}
 .cc-row .go{font-size:18px;color:var(--text-secondary)}
 .cc-row .note{display:block;color:var(--color-red)}
+.cc-row .note.ok{color:var(--text-secondary)}
 .cc-row .l{flex:1}
 .cc-row .v{font-variant-numeric:tabular-nums}
 .cc-row .dot{width:8px;height:8px;border-radius:50%;align-self:center}
@@ -181,9 +182,13 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
 .list + .list{margin-top:32px}
 .sec-t{font-weight:500;font-size:16px;line-height:24px;margin:0 0 10px 4px;display:flex;align-items:center;gap:8px}
 .sec-t .cnt{font-weight:400;font-size:14px;background:var(--color-grey-10);border-radius:10px;padding:0 8px;line-height:20px}
-.todo{border:1px solid #E9ECF1;border-radius:16px;overflow:hidden}
-.td{display:flex;align-items:center;gap:14px;padding:14px 18px;border-top:1px solid #F0F2F5}
-.td:first-child{border-top:none}
+.todo{display:flex;flex-direction:column;gap:8px}
+.td{display:flex;align-items:center;gap:14px;padding:12px 16px;border:1px solid var(--border-default);border-radius:12px;background:#fff}
+.td.bad{background:var(--color-red-light);border-color:var(--color-status-red-bg)}
+.td.task{background:var(--color-primary-5);border-color:var(--color-primary-20,#CCDDF5)}
+.td.done{background:var(--color-green-light);border-color:var(--color-status-green-bg)}
+.td.bad .td-ic,.td.task .td-ic,.td.done .td-ic{background:#fff}
+
 .td-ic{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;flex-shrink:0;background:var(--color-primary-5)}
 .td-ic .mi,.td-ic .mf{font-size:20px;color:var(--color-primary)}
 .td.bad .td-ic{background:var(--color-red-light)} .td.bad .td-ic .mi{color:var(--color-red)}
@@ -219,7 +224,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
     <button data-s="month">4 · Start of month</button>
     <button data-s="first">5 · First import</button>
   </div>
-  <span class="vs-note">Concept · numbers are examples · hover the numbers and logos, move the cursor over the page</span>
+  <span class="vs-note">Concept · numbers are examples · hover the numbers · Auto-sync is off</span>
 </div>
 
 <div class="app">
@@ -246,7 +251,6 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
   <div class="main">
     <div class="top">
       <div class="bar-left"><button class="tgl" aria-label="Collapse menu"><span class="mi">keyboard_double_arrow_left</span></button></div>
-      <span id="integr"></span>
       <span class="syncs" tabindex="0">Syncs left: <b id="syncs">850</b>
         <span class="syncs-pop" role="tooltip"><span style="display:block">Syncs used this month</span><span class="meter"><span id="meter" style="width:58%"></span></span><span style="display:block;color:var(--text-secondary)" id="syncs-d">1,150 of 2,000 · refills on Jan 1</span><a class="link" href="#" data-go="Plans" style="display:inline-block;margin-top:8px">Add more syncs</a></span>
       </span>
@@ -279,6 +283,7 @@ body{margin:0;height:100vh;display:flex;flex-direction:column;background:#fff;fo
 <script>
 {
 const LOGO = 'https://dashasyn.github.io/synder-prototypes/ui-kit/logos/';
+const ACC = { name: 'My lovely money (QuickBooks Online)', logo: 'quickbooks-square.svg' };
 const SOURCES = [
   { name: 'My wonderful flowers (Stripe)', logo: 'stripe-square.svg', n: 640 },
   { name: 'My great bread (Shopify)', logo: 'shopify-square.svg', n: 410 },
@@ -307,7 +312,7 @@ function renderMetrics(s) {
   const p = PERIODS[pi], k = p[1];
   const imp = 1240 * k, syn = s.synced * k, f = sum(s.failed); // Ready, In progress, Needs attention are as of now
   // every line in a card is its own link to a filtered page
-  const row = (l, v, go, dot, logo, note) => `<a class="cc-row" href="#${slug(go)}" data-go="${esc(go)}">${dot ? `<span class="dot" style="background:${dot}"></span>` : ''}${logo ? `<img class="integration-logo" src="${LOGO + logo}" alt="">` : ''}<span class="l">${esc(l)}${note ? `<span class="note">${esc(note)}</span>` : ''}</span><span class="v">${v === null ? '' : fmt(v)}</span><span class="mi go">chevron_right</span></a>`;
+  const row = (l, v, go, dot, logo, note) => `<a class="cc-row" href="#${slug(go)}" data-go="${esc(go)}">${dot ? `<span class="dot" style="background:${dot}"></span>` : ''}${logo ? `<img class="integration-logo" src="${LOGO + logo}" alt="">` : ''}<span class="l">${esc(l)}${note ? `<span class="note${/lost/i.test(note) ? '' : ' ok'}">${esc(note)}</span>` : ''}</span><span class="v">${v === null ? '' : fmt(v)}</span><span class="mi go">chevron_right</span></a>`;
   const card = (t, d, rows, golabel, go) => `<div class="chart-card" role="dialog" aria-label="${esc(t)}"><div class="cc-t">${t}</div>${d ? `<div class="cc-d">${d}</div>` : ''}${rows ? `<div class="cc-rows">${rows}</div>` : ''}<a class="cc-go" href="#${slug(go)}" data-go="${esc(go)}">${golabel}<span class="mi" style="font-size:18px">chevron_right</span></a></div>`;
   const pb = document.getElementById('period');
   pb.innerHTML = `${p[0]} · ${p[2].split(',')[0]}<span class="mi" style="font-size:18px">expand_more</span>`;
@@ -317,9 +322,9 @@ function renderMetrics(s) {
     { t: 'Imported', v: imp, go: 'Transactions list · All',
       c: card(live < srcTotal ? `Imported from ${srcTotal} sources · ${srcTotal - live} not importing` : `Imported from ${srcTotal} sources`, live < srcTotal ? '' : 'Last import 5 minutes ago', srcRows, 'Open Transactions list', 'Transactions list · All') },
     { t: 'Synced', v: syn, go: 'Transactions list · Synced',
-      c: card('Synced to your books', '', row('Synced', syn - 20 * k, 'Transactions list · Synced', 'var(--color-green)') + row('Synced with warnings', 20 * k, 'Transactions list · Synced with warnings', 'var(--color-yellow)'), 'Open synced transactions', 'Transactions list · Synced') },
+      c: card('Synced to your books', '', row(ACC.name, null, 'Organization settings · Accounting company', null, ACC.logo, s.accLost ? 'Connection lost · last sync Dec 7' : 'Connected · last sync 9:12 today') + row('Synced', syn - 20 * k, 'Transactions list · Synced', 'var(--color-green)') + row('Synced with warnings', 20 * k, 'Transactions list · Synced with warnings', 'var(--color-yellow)'), 'Open synced transactions', 'Transactions list · Synced') },
     { now: true, t: 'Ready to sync', v: 30, go: 'Transactions list · Ready to sync',
-      c: card('Waiting for the next automatic sync', 'Open them to sync now if you need them in your books today.', '', 'Open ready transactions', 'Transactions list · Ready to sync') },
+      c: card('Waiting for you to sync', 'Auto-sync is off, so these stay out of your books until you sync them.', row('Turn on Auto-sync', null, 'Settings · Auto-sync'), 'Open ready transactions', 'Transactions list · Ready to sync') },
     // In progress and Needs attention live below: In progress is rarely acted on, failures are a To do row
   ];
   const html = s.first
@@ -342,6 +347,7 @@ function todos(s) {
   if (f) list.push({ kind: 'bad', icon: 'error_outline', t: fmt(f) + ' transactions need attention', d: '', b: 'View transactions', go: 'Transactions list · Needs attention' });
   if (s.health) list.push({ kind: 'bad', icon: 'monitor_heart', t: 'Health check found ' + s.health + ' problems', d: '', b: 'View problems', go: 'Troubleshooting · Health check' });
   // reminders
+  if (!s.first) list.push({ kind: 'task', icon: 'sync', t: '30 transactions are ready to sync', d: 'Auto-sync is off', b: 'Sync', go: 'Transactions list · Ready to sync' });
   if (s.first) list.push({ kind: 'task', icon: 'add_link', t: 'Connect everything you sell on', d: 'Missing a processor or a store? Connect it now so the first numbers are complete.', b: 'Add integration', go: 'Organization settings · Integrations' });
   if (s.month) list.push({ kind: 'task', icon: 'fact_check', t: 'Reconcile November', d: 'Compare Stripe, Shopify and Amazon with your bank before you close the month. Last reconciled: Oct 31.', b: 'Start', go: 'Transaction reconciliation' });
   return list;
@@ -351,13 +357,6 @@ function renderCenter(s) {
   const list = todos(s), k = PERIODS[pi][1];
   const h = new Date().getHours();
   document.getElementById('hello').textContent = s.first ? 'Welcome, Dalia! We’re bringing in your data.' : (h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening') + ', Dalia!';
-
-  const lost = s.lost.length > 0;
-  document.getElementById('integr').innerHTML = `<span class="stack${lost ? ' has-lost' : ''}" tabindex="0">
-      <span class="faces">${SOURCES.map((x, i) => `<img src="${LOGO + x.logo}" alt=""${s.lost.includes(i) ? ' class="lost"' : ''}>`).join('')}</span>
-      <span class="mf">${lost ? 'error' : 'check_circle'}</span>
-      <span class="stack-pop" role="tooltip"><span class="cc-t" style="display:block;margin-bottom:4px">${lost ? s.lost.length + ' of 4 integrations disconnected' : '4 integrations connected'}</span>${SOURCES.map((x, i) => `<span class="sp-row"><img src="${LOGO + x.logo}" alt=""><span class="l">${esc(x.name)}</span><span class="${s.lost.includes(i) ? 'bad' : 'ok'}">${s.lost.includes(i) ? 'Connection lost' : s.first ? 'Importing' : x.n ? 'Imported 5 min ago' : 'Connected'}</span></span>`).join('')}
-        <a class="link" href="#" data-go="Organization settings · Integrations">Manage integrations</a></span></span>`;
 
   const Q = s.first ? ['What will Synder do with my Stripe data?', 'How long does the first import take?', 'Which integrations should I connect?']
     : sum(s.failed) ? ['Why did 42 transactions fail?', 'Which payouts don’t match my bank?', 'What changed since last week?', 'How do I fix “Account was not found”?']
@@ -381,11 +380,10 @@ function renderCenter(s) {
 
   const rows = list.map(i => `<div class="td ${i.kind}"><span class="td-ic"><span class="mi">${i.icon}</span></span><div class="td-x"><div class="td-t">${esc(i.t)}</div>${i.d ? `<div class="td-d">${esc(i.d)}</div>` : ''}</div><a class="btn-outlined btn-sm${i.kind === 'bad' ? ' btn-outlined-error' : ''}" href="#${slug(i.go)}" data-go="${esc(i.go)}">${esc(i.b)}</a></div>`).join('');
   const hasBad = list.some(i => i.kind === 'bad');
-  const allset = `<div class="allset"><span class="mf">check_circle</span><div><b>You’re all set. Synder is keeping your books up to date.</b>
-      <div class="val"><div><span>Synced for you</span><strong>${fmt(s.synced * k)}</strong></div><div><span>Time saved</span><strong>${fmt(s.synced * k * 1.1 / 60)} h</strong></div><div><span>Last sync</span><strong>9:12 today</strong></div></div></div></div>`;
+  const allset = `<div class="todo"><div class="td done"><span class="td-ic"><span class="mf">check_circle</span></span><div class="td-x"><div class="td-t">All set, no issues found</div><div class="td-d">Last synced 9:12 today</div></div></div></div>`;
   document.getElementById('todo').innerHTML = s.first
     ? `<div class="sec-t">To do <span class="cnt">${list.length}</span></div><div class="todo">${rows}</div>`
-    : (hasBad ? '' : allset + (rows ? '<div style="height:24px"></div>' : '')) + (rows ? `<div class="sec-t">To do <span class="cnt">${list.length}</span></div><div class="todo">${rows}</div>` : '');
+    : (hasBad ? '' : allset + (rows ? '<div style="height:20px"></div>' : '')) + (rows ? `<div class="sec-t">To do <span class="cnt">${list.length}</span></div><div class="todo">${rows}</div>` : '');
 }
 
 const ANSWER = '<p>Most of them have one cause:</p><ul><li><b>28</b> sales use the account “Shopify Sales”, which was deleted in QuickBooks Online on Dec 4.</li><li><b>9</b> Amazon orders have products that aren’t mapped yet.</li><li><b>5</b> have other errors.</li></ul><p>Pick another income account in Settings, then resync the 28. <a class="link" href="#" data-go="Transactions list · Account was not found">Open the 28 transactions</a></p>';
@@ -411,38 +409,28 @@ render();
 }
 
 /* Background: dotted grid that leans away from the cursor, a soft blue glow that follows it,
-   and a slowly turning dotted globe in the top-right corner. Static when reduced motion is on. */
+   no globe. Static when reduced motion is on. */
 {
   const stage = document.getElementById('stage'), cv = document.getElementById('bgc'), cx = cv.getContext('2d');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let W = 0, H = 0, dpr = 1, mx = -999, my = -999, gx = -999, gy = -999, rot = 0, last = 0;
-  const N = 900, PTS = [];
-  for (let i = 0; i < N; i++) { const y = 1 - (i / (N - 1)) * 2, r = Math.sqrt(1 - y * y), th = i * 2.399963; PTS.push([Math.cos(th) * r, y, Math.sin(th) * r]); }
   function size() { dpr = Math.min(2, devicePixelRatio || 1); W = stage.clientWidth; H = stage.clientHeight; cv.width = W * dpr; cv.height = H * dpr; cv.style.width = W + 'px'; cv.style.height = H + 'px'; cx.setTransform(dpr, 0, 0, dpr, 0, 0); }
   function draw() {
     cx.clearRect(0, 0, W, H);
     // glow
-    if (gx > -500) { const g = cx.createRadialGradient(gx, gy, 0, gx, gy, 320); g.addColorStop(0, 'rgba(0,83,204,0.07)'); g.addColorStop(1, 'rgba(0,83,204,0)'); cx.fillStyle = g; cx.fillRect(gx - 320, gy - 320, 640, 640); }
+    if (gx > -500) { const g = cx.createRadialGradient(gx, gy, 0, gx, gy, 320); g.addColorStop(0, 'rgba(0,83,204,0.045)'); g.addColorStop(1, 'rgba(0,83,204,0)'); cx.fillStyle = g; cx.fillRect(gx - 320, gy - 320, 640, 640); }
     // dotted grid
     const S = 24;
     for (let y = S / 2; y < H; y += S) for (let x = S / 2; x < W; x += S) {
       const dx = x - mx, dy = y - my, d = Math.sqrt(dx * dx + dy * dy);
-      if (d < 140) { const f = 1 - d / 140, px = x + dx / (d || 1) * f * 6, py = y + dy / (d || 1) * f * 6;
-        cx.fillStyle = `rgba(0,83,204,${0.18 + f * 0.45})`; cx.beginPath(); cx.arc(px, py, 1 + f * 1.2, 0, 6.283); cx.fill(); }
-      else { cx.fillStyle = 'rgba(107,119,140,0.16)'; cx.fillRect(x - .75, y - .75, 1.5, 1.5); }
-    }
-    // dotted globe, top-right, partly off-screen
-    const R = Math.min(260, W * 0.22), ox = W - R * 0.45, oy = R * 0.55, c = Math.cos(rot), s = Math.sin(rot), tilt = 0.35, ct = Math.cos(tilt), st = Math.sin(tilt);
-    for (const [x0, y0, z0] of PTS) {
-      const x = x0 * c + z0 * s, z1 = -x0 * s + z0 * c, y = y0 * ct - z1 * st, z = y0 * st + z1 * ct;
-      if (z < -0.15) continue;
-      const a = 0.12 + (z + 0.15) * 0.42;
-      cx.fillStyle = `rgba(0,83,204,${a.toFixed(3)})`; cx.fillRect(ox + x * R - .9, oy + y * R - .9, 1.8, 1.8);
+      if (d < 140) { const f = 1 - d / 140, px = x + dx / (d || 1) * f * 3, py = y + dy / (d || 1) * f * 3;
+        cx.fillStyle = `rgba(0,83,204,${0.14 + f * 0.16})`; cx.beginPath(); cx.arc(px, py, 0.9 + f * 0.5, 0, 6.283); cx.fill(); }
+      else { cx.fillStyle = 'rgba(107,119,140,0.28)'; cx.fillRect(x - .75, y - .75, 1.5, 1.5); }
     }
   }
   function loop(ts) {
     if (!document.hidden) {
-      if (ts - last > 33) { last = ts; rot += 0.0025; gx += (mx - gx) * 0.12; gy += (my - gy) * 0.12; draw(); }
+      if (ts - last > 33) { last = ts; gx += (mx - gx) * 0.12; gy += (my - gy) * 0.12; draw(); }
     }
     requestAnimationFrame(loop);
   }
