@@ -746,6 +746,8 @@ const sortVal = v => {
   m = s.match(/^KW\s*(\d+)$/i); if (m) return +m[1];
   const wd = WEEKDAYS_DE.indexOf(s); if (wd >= 0) return wd;
   for (const l of ['de', 'en']) { const i = (MONTH_NAMES[l] || []).indexOf(s); if (i >= 0) return i; }
+  m = s.match(/^(\S+) (\d{4})$/);
+  if (m) for (const l of ['de', 'en']) { const i = (MONTH_NAMES[l] || []).indexOf(m[1]); if (i >= 0) return +m[2] * 100 + i; }
   m = s.match(/^(-)?(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
   if (m) return (m[1] ? -1 : 1) * (+m[2] * 3600 + +m[3] * 60 + +(m[4] || 0));
   if (/^-?[\d.'’]+(,\d+)?\s*%?$/.test(s)) return parseFloat(s.replace(/[.'’%\s]/g, '').replace(',', '.'));
@@ -984,6 +986,50 @@ const dayDate = (row, wd) => {
 };
 const TIME_DIMS = new Set(['betriebstag', 'monat', 'kw']);
 
+/* Ignat, 2026-12-15: "I don't see this [line charts for time]." The mock
+   holds ONE record per line, so under Haltestelle → KW every stop had a
+   single week and its chart was one dot. A real evaluation has a figure for
+   every operating day of its period. So when the breakdown uses a time
+   dimension, each record is spread over the days of the evaluation's own
+   period — Betriebstag, KW and Monat all derived from the same date, so they
+   agree — with counts split (Pünktlichkeit: totals unchanged) or rates varied
+   a little (Anschluss: averages stay close). Mock, deterministic. */
+const periodEnd = row => {
+  const src = String((row && (row.bis || row.period)) || '');
+  const m = src.match(/(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+  if (m) return new Date(+m[3], +m[2] - 1, +m[1]);
+  const d = periodStart(row); d.setDate(d.getDate() + 6); return d;
+};
+const isoWeek = d => {
+  const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const wd = x.getUTCDay() || 7; x.setUTCDate(x.getUTCDate() + 4 - wd);
+  return Math.ceil(((x - Date.UTC(x.getUTCFullYear(), 0, 1)) / 864e5 + 1) / 7);
+};
+const periodDays = row => {
+  const a = periodStart(row), b = periodEnd(row), out = [];
+  for (let d = new Date(a); d <= b && out.length < 92; d.setDate(d.getDate() + 1)) out.push(new Date(d));
+  return out.length ? out : [a];
+};
+const rand01 = key => { let h = 2166136261; for (const ch of String(key)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619) >>> 0; return (h % 10000) / 10000; };
+function spreadOverTime(recs, row, kind) {
+  const days = periodDays(row);
+  return recs.flatMap((r, ri) => {
+    const w = days.map((_, k) => 0.6 + rand01(ri + '|' + k) * 0.8), ws = w.reduce((a, b) => a + b, 0);
+    return days.map((d, k) => {
+      const tag = { betriebstag: `${pad2(d.getDate())}.${pad2(d.getMonth() + 1)}.${d.getFullYear()}`,
+                    kw: 'KW ' + isoWeek(d), monat: MONTH_NAMES.de[d.getMonth()] + ' ' + d.getFullYear() };
+      // a weekly swing plus a little daily noise, so KW and Monat lines move too
+      const noise = (rand01('w' + ri + '|' + isoWeek(d)) - 0.5) + (rand01('n' + ri + '|' + k) - 0.5) * 0.5;
+      if (kind === 'conn') return { ...r, ...tag,
+        v: r.v.map(x => x === null || x === undefined ? x : Math.max(0, Math.min(100, x + noise * 12))) };
+      const soll = Math.round(r.soll * w[k] / ws), ist = Math.min(soll, Math.round(r.ist * w[k] / ws));
+      const rate = r.ist ? r.punkt / r.ist : 0;
+      const punkt = Math.min(ist, Math.max(0, Math.round(ist * Math.min(1, rate + noise * 0.08))));
+      return { ...r, ...tag, soll, ist, punkt, delta: soll - ist };
+    });
+  });
+}
+
 /* ── Chart sizing ─────────────────────────────────────────────────────
    Ignat, 2026-12-15: "Many [graphs] use very big font for details and
    elements overlap. Also use diagonal fonts to save space for long words."
@@ -1011,7 +1057,8 @@ const clipLabel = l => { const v = String(l); return v.length > 28 ? v.slice(0, 
 const catAxis = (labels, slot) => {
   const longest = Math.max(0, ...labels.map(l => clipLabel(l).length)) * CHAR_PX;
   const rot = longest > slot - 8;
-  return { rot, bottom: rot ? Math.ceil(longest * Math.sin(Math.PI * 40 / 180)) + 30 : 30,
+  return { rot, reach: rot ? Math.ceil(longest * Math.cos(Math.PI * 40 / 180)) : Math.ceil(longest / 2),
+           bottom: rot ? Math.ceil(longest * Math.sin(Math.PI * 40 / 180)) + 30 : 30,
            right: rot ? Math.min(180, Math.ceil(longest * Math.cos(Math.PI * 40 / 180) - slot / 2)) : 0 };
 };
 /** one category label under the axis; x is the slot centre, y the axis line */
@@ -1028,7 +1075,8 @@ function LineChart({ cats, series, format, max, id = 'line-chart-svg' }) {
   const [box, W] = useBoxWidth();
   const L = 70, T = 16;
   const ax = catAxis(cats, (W - L - 40) / Math.max(1, cats.length - 1));
-  const rot = ax.rot, R = Math.max(40, ax.right), B = ax.bottom, H = 280 + B;
+  // the last point sits on the right edge, so its label needs its full reach
+  const rot = ax.rot, R = Math.max(24, ax.reach + 8), B = ax.bottom, H = 280 + B;
   const pw = W - L - R, ph = H - T - B;
   const all = series.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
   const lo0 = all.length ? Math.min(...all) : 0, hi0 = all.length ? Math.max(...all) : 1;
@@ -1856,9 +1904,8 @@ function ReportPunctuality({ go, row }) {
   // the scale must be set BEFORE anything reads a record — the rows are getters
   const tree = useMemo(() => {
     applyPunctScale(row);
-    const days = n => ({ ...n, label: n.dim === 'betriebstag' ? dayDate(row, n.label) : n.label,
-                         children: (n.children || []).map(days) });
-    return punctBuildTree(PUNCT_RECORDS, active.length ? active : ['linienbuendel']).map(days);
+    const recs = active.some(d => TIME_DIMS.has(d)) ? spreadOverTime(PUNCT_RECORDS, row, 'punct') : PUNCT_RECORDS;
+    return punctBuildTree(recs, active.length ? active : ['linienbuendel']);
   }, [dims.join('|'), row && row.name]);
   const tools = useTableTools();
   const PCOLS = [
@@ -2053,9 +2100,8 @@ function ReportConnection({ go, row }) {
   const [strict, setStrict] = useSticky(rk(row, 'strict'), false);
   const active = dims.filter(Boolean);
   const kids = useMemo(() => {
-    const days = n => ({ ...n, label: n.path[n.path.length - 1][0] === 'betriebstag' ? dayDate(row, n.label) : n.label,
-                         kids: n.kids.map(days) });
-    return connTree(RPT_RECORDS, active.length ? active : ['haltestelle_abb']).map(days);
+    const recs = active.some(d => TIME_DIMS.has(d)) ? spreadOverTime(RPT_RECORDS, row, 'conn') : RPT_RECORDS;
+    return connTree(recs, active.length ? active : ['haltestelle_abb']);
   }, [dims.join('|'), row && row.name]);
   const adj = v => connAdjust(v, reduce, strict);
   const tools = useTableTools();
