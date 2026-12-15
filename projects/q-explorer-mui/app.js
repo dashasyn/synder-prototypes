@@ -984,12 +984,51 @@ const dayDate = (row, wd) => {
 };
 const TIME_DIMS = new Set(['betriebstag', 'monat', 'kw']);
 
+/* ── Chart sizing ─────────────────────────────────────────────────────
+   Ignat, 2026-12-15: "Many [graphs] use very big font for details and
+   elements overlap. Also use diagonal fonts to save space for long words."
+   The charts were SVGs with a fixed viewBox stretched to the card, so their
+   12–14 unit text grew to 17–19px on a wide screen, and category labels were
+   centred under each group however long they were, so "Littau Bahnhof" and
+   "S21/S22 Appenzell" printed over each other. Now every chart draws in real
+   pixels at the width of its box (1 unit = 1px, axis text a fixed 12px, as
+   the Linienanalyse chart since 2026-12-08), and category labels turn
+   diagonal whenever they would not fit their slot — full text, cut at 28
+   characters with the whole name on hover. */
+function useBoxWidth(min = 480, init = 900) {
+  const ref = React.useRef(null);
+  const [w, setW] = useState(init);
+  React.useEffect(() => {
+    const el = ref.current; if (!el) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(min, Math.round(e.contentRect.width))));
+    ro.observe(el); return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+const CHART_FONT = 12, CHAR_PX = 6.6;
+const clipLabel = l => { const v = String(l); return v.length > 28 ? v.slice(0, 27) + '…' : v; };
+/** decides diagonal or straight for a category axis, and the room it needs */
+const catAxis = (labels, slot) => {
+  const longest = Math.max(0, ...labels.map(l => clipLabel(l).length)) * CHAR_PX;
+  const rot = longest > slot - 8;
+  return { rot, bottom: rot ? Math.ceil(longest * Math.sin(Math.PI * 40 / 180)) + 30 : 30,
+           right: rot ? Math.min(180, Math.ceil(longest * Math.cos(Math.PI * 40 / 180) - slot / 2)) : 0 };
+};
+/** one category label under the axis; x is the slot centre, y the axis line */
+const CatLabel = ({ x, y, label, rot, bold }) => html`
+  <text className="cat-label" font-size=${CHART_FONT} fill="rgba(0,0,0,0.75)" font-weight=${bold ? 700 : 400}
+        text-anchor=${rot ? 'start' : 'middle'}
+        transform=${rot ? `translate(${x - 4},${y + 12}) rotate(40)` : `translate(${x},${y + 18})`}>
+    <title>${label}</title>${clipLabel(label)}</text>`;
+
 /* Mirjam, 2026-12-09: "Would it be possible to display charts with a time
    dimension (Betriebstag, Monat, KW) as line charts?" Ignat: okay. One line
    per series, time along the bottom in its own order. */
 function LineChart({ cats, series, format, max, id = 'line-chart-svg' }) {
-  const rot = cats.length > 8;
-  const W = 900, L = 70, R = rot ? 30 : 50, T = 16, B = rot ? 84 : 36, H = 300 + B;
+  const [box, W] = useBoxWidth();
+  const L = 70, T = 16;
+  const ax = catAxis(cats, (W - L - 40) / Math.max(1, cats.length - 1));
+  const rot = ax.rot, R = Math.max(40, ax.right), B = ax.bottom, H = 280 + B;
   const pw = W - L - R, ph = H - T - B;
   const all = series.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
   const lo0 = all.length ? Math.min(...all) : 0, hi0 = all.length ? Math.max(...all) : 1;
@@ -1002,14 +1041,13 @@ function LineChart({ cats, series, format, max, id = 'line-chart-svg' }) {
   const x = i => L + (cats.length < 2 ? pw / 2 : pw * i / (cats.length - 1));
   const y = v => T + ph - ((v - bottom) / ((top - bottom) || 1)) * ph;
   return html`
-    <svg viewBox=${`0 0 ${W} ${H}`} width="100%" id=${id} className="line-chart" role="img">
+    <${Box} ref=${box} sx=${{ width: '100%', minWidth: 0 }}>
+    <svg viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} style=${{ display: 'block' }} id=${id} className="line-chart" role="img">
       ${Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, k) => bottom + k * step).map(v => html`<g key=${v}>
         <line x1=${L} x2=${W - R} y1=${y(v)} y2=${y(v)} stroke="#E7E7E7" />
         <text x=${L - 8} y=${y(v)} text-anchor="end" dominant-baseline="middle" font-size="12"
               fill="rgba(0,0,0,0.6)">${format(v)}</text></g>`)}
-      ${cats.map((c, i) => html`<text key=${i} font-size="12" fill="rgba(0,0,0,0.75)"
-          text-anchor=${rot ? 'start' : 'middle'}
-          transform=${rot ? `translate(${x(i)},${T + ph + 14}) rotate(40)` : `translate(${x(i)},${T + ph + 20})`}>${c}</text>`)}
+      ${cats.map((c, i) => html`<${CatLabel} key=${i} x=${x(i)} y=${T + ph} label=${c} rot=${rot} />`)}
       ${series.map(s => {
         const pts = s.values.map((v, i) => v === null || v === undefined ? null : [x(i), y(v), v, i]).filter(Boolean);
         return html`<g key=${s.name} className="line-series" data-series=${s.name}>
@@ -1018,7 +1056,7 @@ function LineChart({ cats, series, format, max, id = 'line-chart-svg' }) {
             <title>${cats[p[3]]} · ${s.name}: ${format(p[2])}</title></circle>`)}
         </g>`;
       })}
-    </svg>`;
+    </svg><//>`;
 }
 
 /** yyyy-mm-dd (what <input type=date> gives) → dd.mm.yyyy, as the vanilla shows it. */
@@ -2095,7 +2133,10 @@ function ConnChart({ go, row, node, reduce, strict }) {
   const p = rowPeriod({ dataset: { von: (row && row.von) || '', bis: (row && row.bis) || '', period: (row && row.periodKey) || '' } });
   const kids = node.kids.length ? node.kids : [node];
   const SER = ['#3B78B5', '#6A9F38', '#B5452A', '#F28E2B'];
-  const W = 900, H = 360, L = 80, B = 70, plotH = H - B - 20, plotW = W - L - 20;
+  const [box, W] = useBoxWidth();
+  const L = 70;
+  const ax = catAxis(kids.map(k => k.label), (W - L - 20) / Math.max(1, kids.length));
+  const R = Math.max(20, ax.right), B = ax.bottom, plotH = 260, H = plotH + B + 20, plotW = W - L - R;
   const gw = plotW / kids.length, bw = Math.min(22, gw / 5);
   const pct = n => n.toFixed(2).replace('.', lang === 'de' ? ',' : '.') + '%';
   const sub = node.path.length ? node.path.map(x => x[1]).join(', ') : t('rpt_gesamt');
@@ -2118,17 +2159,17 @@ function ConnChart({ go, row, node, reduce, strict }) {
             cats=${lk.map(k => k.label)}
             series=${[0, 1, 2, 3].map(j => ({ name: t('rpt_col_apcq') + ' ' + t(CONN_COLS[j]), color: SER[j],
               values: lk.map(k => connAdjust(k.v, reduce, strict)[j]) }))} /><//>` : html`
-          <svg viewBox=${`0 0 ${W} ${H}`} width="100%" id="conn-chart-svg" style=${{ flex: 1 }}>
+          <${Box} ref=${box} sx=${{ flex: 1, minWidth: 0 }}>
+          <svg viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} id="conn-chart-svg" style=${{ display: 'block' }}>
             ${[0, .2, .4, .6, .8, 1].map(f => html`<g key=${f}>
-              <line x1=${L} x2=${W - 20} y1=${20 + plotH * (1 - f)} y2=${20 + plotH * (1 - f)} stroke="#E7E7E7" />
-              <text x=${L - 8} y=${20 + plotH * (1 - f)} text-anchor="end" dominant-baseline="middle" font-size="14" fill="rgba(0,0,0,0.6)">${pct(100 * f)}</text></g>`)}
+              <line x1=${L} x2=${W - R} y1=${20 + plotH * (1 - f)} y2=${20 + plotH * (1 - f)} stroke="#E7E7E7" />
+              <text x=${L - 8} y=${20 + plotH * (1 - f)} text-anchor="end" dominant-baseline="middle" font-size=${CHART_FONT} fill="rgba(0,0,0,0.6)">${pct(100 * f)}</text></g>`)}
             ${kids.map((k, i) => { const v = connAdjust(k.v, reduce, strict); return html`<g key=${i} className="conn-chart-group">
               ${[0, 1, 2, 3].map(j => { const h = plotH * (v[j] || 0) / 100;
                 return html`<rect key=${j} className="conn-chart-bar" x=${L + gw * i + gw / 2 - bw * 2 + bw * j} y=${20 + plotH - h}
                   width=${bw - 2} height=${h} fill=${SER[j]}><title>${pct(v[j] || 0)}</title></rect>`; })}
-              <text x=${L + gw * i + gw / 2} y=${H - B + 22} text-anchor="middle" font-size="14" fill="rgba(0,0,0,0.87)">
-                ${String(k.label).slice(0, 26)}</text></g>`; })}
-          </svg>`}
+              <${CatLabel} x=${L + gw * i + gw / 2} y=${20 + plotH} label=${k.label} rot=${ax.rot} /></g>`; })}
+          </svg><//>`}
           <${Stack} spacing=${1} id="conn-chart-legend" sx=${{ minWidth: 260, pt: 2 }}>
             ${[0, 1, 2, 3].map(j => html`<${Stack} key=${j} direction="row" spacing=${1} alignItems="center">
               <${Box} sx=${{ width: 14, height: 14, bgcolor: SER[j] }} />
@@ -2330,10 +2371,11 @@ const FA_UB_MODES = [...new Set(FA_DATA.tus.map((tu, i) => faModeOf(tu.id, i)))]
 /* Production's flow chart: one bar for the cancelled time on the left, one
    per cause on the right, each flow as wide as that cause's share. */
 function FaSankey({ causes }) {
-  const W = 1000, H = 300, NODE = 20, GAP = 10;
+  const [box, W] = useBoxWidth(400);
+  const H = 300, NODE = 20, GAP = 10;
   const list = [...causes].sort((a, b) => b.pct - a.pct);
   const usable = H - GAP * Math.max(0, list.length - 1);
-  // a right-hand node is never thinner than its 14px label: small causes get
+  // a right-hand node is never thinner than its label: small causes get
   // MIN, the rest share what is left in proportion. The left side stays exact.
   const MIN = 24;
   const raw = list.map(c => usable * c.pct / 100);
@@ -2348,8 +2390,9 @@ function FaSankey({ causes }) {
     return f;
   });
   return html`
-    <svg viewBox=${`0 0 ${W} ${H}`} width="100%" role="img" id="fa-ub-sankey"
-         style=${{ display: 'block', maxHeight: 320 }}>
+    <${Box} ref=${box} sx=${{ width: '100%', minWidth: 0 }}>
+    <svg viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} role="img" id="fa-ub-sankey"
+         style=${{ display: 'block' }}>
       <rect x="0" y="0" width=${NODE} height=${H} fill="#2B5F8E" />
       ${flows.map((f, i) => {
         const x0 = NODE, x1 = W - NODE, mx = (x0 + x1) / 2;
@@ -2360,12 +2403,12 @@ function FaSankey({ causes }) {
             <path d=${d} fill=${f.c.color} fill-opacity="0.75" />
             <rect x=${W - NODE} y=${b0} width=${NODE} height=${Math.max(f.h, 1)} fill="#2B5F8E" />
             <text x=${W - NODE - 8} y=${b0 + f.h / 2} text-anchor="end" dominant-baseline="middle"
-                  font-size="14" fill="rgba(0,0,0,0.87)">
+                  font-size=${CHART_FONT} fill="rgba(0,0,0,0.87)">
               ${f.c.label} <tspan font-weight="700">${f.c.pct.toFixed(2)}%</tspan>
             </text>
           </g>`;
       })}
-    </svg>`;
+    </svg><//>`;
 }
 
 function FaOverview({ t, lang, row }) {
@@ -2597,7 +2640,10 @@ function FaChart({ go, row, node }) {
   const vals = kids.map(k => SER.map(([, a, b]) => faPct(k.v[a], k.v[b])));
   const max = Math.max(1, ...vals.flat());
   const top = max > 50 ? 100 : Math.ceil(max / 5) * 5;
-  const W = 900, H = 360, L = 80, B = 50, plotW = W - L - 20, plotH = H - B - 20;
+  const [box, W] = useBoxWidth();
+  const L = 70;
+  const ax = catAxis(kids.map(k => fmtDate(k.label, lang)), (W - L - 20) / Math.max(1, kids.length));
+  const R = Math.max(20, ax.right), B = ax.bottom, plotH = 260, H = plotH + B + 20, plotW = W - L - R;
   const groupW = plotW / kids.length, barW = Math.min(24, groupW / 4);
   const pct = n => n.toFixed(2).replace('.', lang === 'de' ? ',' : '.') + '%';
   const sub = [node.tu || '', node.day ? fmtDate(node.day, lang) : ''].filter(Boolean).join(', ')
@@ -2623,12 +2669,13 @@ function FaChart({ go, row, node }) {
             ${isLine ? html`<${Box} sx=${{ flex: 1 }}><${LineChart} id="fa-chart-svg" format=${pct}
               cats=${lk.map(([k]) => fmtDate(k.label, lang))}
               series=${SER.map((s, j) => ({ name: t(s[0]), color: s[3], values: lk.map(([, v]) => v[j]) }))} /><//>` : html`
-            <svg viewBox=${`0 0 ${W} ${H}`} width="100%" id="fa-chart-svg" style=${{ flex: 1 }}>
+            <${Box} ref=${box} sx=${{ flex: 1, minWidth: 0 }}>
+            <svg viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} id="fa-chart-svg" style=${{ display: 'block' }}>
               ${[0, .2, .4, .6, .8, 1].map(f => {
                 const y = 20 + plotH * (1 - f);
                 return html`<g key=${f}>
-                  <line x1=${L} x2=${W - 20} y1=${y} y2=${y} stroke="#E7E7E7" />
-                  <text x=${L - 8} y=${y} text-anchor="end" dominant-baseline="middle" font-size="14"
+                  <line x1=${L} x2=${W - R} y1=${y} y2=${y} stroke="#E7E7E7" />
+                  <text x=${L - 8} y=${y} text-anchor="end" dominant-baseline="middle" font-size=${CHART_FONT}
                         fill="rgba(0,0,0,0.6)">${pct(top * f)}</text></g>`;
               })}
               ${kids.map((k, i) => html`<g key=${i} className="fa-chart-group">
@@ -2638,10 +2685,9 @@ function FaChart({ go, row, node }) {
                   return html`<rect key=${j} className="fa-chart-bar" x=${x} y=${20 + plotH - h}
                     width=${barW - 2} height=${h} fill=${s[3]}><title>${t(s[0])}: ${pct(v)}</title></rect>`;
                 })}
-                <text x=${L + groupW * i + groupW / 2} y=${H - B + 22} text-anchor="middle" font-size="14"
-                      fill="rgba(0,0,0,0.87)">${fmtDate(k.label, lang)}</text>
+                <${CatLabel} x=${L + groupW * i + groupW / 2} y=${20 + plotH} label=${fmtDate(k.label, lang)} rot=${ax.rot} />
               </g>`)}
-            </svg>`}
+            </svg><//>`}
             <${Stack} spacing=${1} id="fa-chart-legend" sx=${{ minWidth: 220, pt: 2 }}>
               ${SER.map(s => html`<${Stack} key=${s[0]} direction="row" spacing=${1} alignItems="center">
                 <${Box} sx=${{ width: 14, height: 14, bgcolor: s[3] }} />
@@ -3032,34 +3078,40 @@ function RawDataTable({ go, row, rows: allRows, title, onBack, backLabel, node }
    dependency for five bars. Values come from the same aggregates the
    tables use, so a chart and its table can never disagree. */
 function BarChart({ items, max, format }) {
-  const H = 220, W = 900, pad = 48;
-  const bw = items.length ? (W - pad * 2) / items.length : 0;
-  const top = max || Math.max(1, ...items.map(i => i.value || 0));
+  const [box, W] = useBoxWidth();
+  const L = 70, T = 16, R0 = 20;
+  const slot = items.length ? (W - L - R0) / items.length : 0;
+  const ax = catAxis(items.map(i => i.label), slot);
+  const R = Math.max(R0, ax.right), PH = 240, H = T + PH + ax.bottom;
+  const bw = items.length ? (W - L - R) / items.length : 0;
+  // a readable scale (1, 2, 2.5, 5 × 10ⁿ steps) instead of the max split in four — 95,77% / 71,82% …
+  const hi = max || Math.max(1e-6, ...items.map(i => i.value || 0));
+  const mag = 10 ** Math.floor(Math.log10(hi / 4));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * mag).find(k => k >= hi / 4);
+  const top = max || Math.ceil(hi / step) * step;
+  const y = v => T + PH - (v / top) * PH;
   return html`
-    <${Box} component="svg" viewBox=${`0 0 ${W} ${H + 60}`} id="chart-svg"
-            sx=${{ width: '100%', height: 'auto' }} role="img">
-      ${[0, .25, .5, .75, 1].map(f => html`
+    <${Box} ref=${box} sx=${{ width: '100%', minWidth: 0 }}>
+    <svg viewBox=${`0 0 ${W} ${H}`} width=${W} height=${H} id="chart-svg" role="img" style=${{ display: 'block' }}>
+      ${Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k / Math.round(top / step)).map(f => html`
         <${React.Fragment} key=${f}>
-          <line x1=${pad} x2=${W - pad} y1=${H - f * H + 20} y2=${H - f * H + 20}
-                stroke="#E7E7E7" strokeWidth="1" />
-          <text x=${pad - 8} y=${H - f * H + 24} textAnchor="end"
-                fontSize="11" fill="rgba(0,0,0,0.6)">${format(top * f)}</text>
+          <line x1=${L} x2=${W - R} y1=${y(top * f)} y2=${y(top * f)} stroke="#E7E7E7" strokeWidth="1" />
+          <text x=${L - 8} y=${y(top * f)} text-anchor="end" dominant-baseline="middle"
+                font-size=${CHART_FONT} fill="rgba(0,0,0,0.6)">${format(top * f)}</text>
         <//>`)}
       ${items.map((it, i) => {
-        const h = top ? ((it.value || 0) / top) * H : 0;
+        const h = top ? ((it.value || 0) / top) * PH : 0;
+        const cx = L + i * bw + bw / 2;
         return html`
           <${React.Fragment} key=${it.label + i}>
-            <rect x=${pad + i * bw + bw * 0.15} y=${H - h + 20}
-                  width=${bw * 0.7} height=${Math.max(0, h)} fill="#2196F3" rx="2">
+            <rect x=${cx - Math.min(48, bw * 0.7) / 2} y=${T + PH - h}
+                  width=${Math.min(48, bw * 0.7)} height=${Math.max(0, h)} fill="#2196F3" rx="2">
               <title>${it.label}: ${format(it.value)}</title>
             </rect>
-            <text x=${pad + i * bw + bw / 2} y=${H + 38} textAnchor="middle"
-                  fontSize="11" fill="rgba(0,0,0,0.6)">
-              ${String(it.label).slice(0, 14)}
-            </text>
+            <${CatLabel} x=${cx} y=${T + PH} label=${it.label} rot=${ax.rot} />
           <//>`;
       })}
-    <//>`;
+    </svg><//>`;
 }
 
 /* Every drill-in: the view as the title, the drilled row as the subtitle, the
@@ -3573,7 +3625,7 @@ function LaHeatmap({ rowsLabels, cols, colLabel, cell, colour, legendTitle, lege
       <${Box} sx=${{ overflowX: 'auto', flex: 1 }}>
         <svg id=${id} width=${LW + cols.length * CW + 10} height=${rowsLabels.length * CH + 90}>
           ${rowsLabels.map((lab, r) => html`<g key=${r}>
-            <text x=${LW - 8} y=${r * CH + CH / 2} text-anchor="end" dominant-baseline="middle" font-size="14"
+            <text x=${LW - 8} y=${r * CH + CH / 2} text-anchor="end" dominant-baseline="middle" font-size="12"
                   fill="rgba(0,0,0,0.75)">${lab}</text>
             ${cols.map((c, ci) => {
               const v = cell(r, ci);
@@ -3581,12 +3633,12 @@ function LaHeatmap({ rowsLabels, cols, colLabel, cell, colour, legendTitle, lege
               return html`<g key=${ci} className="la-hm-cell">
                 <rect x=${LW + ci * CW} y=${r * CH} width=${CW - 1} height=${CH - 1} fill=${colour(v.v)}><title>${v.tip}</title></rect>
                 <text x=${LW + ci * CW + CW / 2} y=${r * CH + CH / 2} text-anchor="middle" dominant-baseline="middle"
-                      font-size="14" fill="rgba(0,0,0,0.8)" style=${{ pointerEvents: 'none' }}>${v.label}</text></g>`;
+                      font-size="12" fill="rgba(0,0,0,0.8)" style=${{ pointerEvents: 'none' }}>${v.label}</text></g>`;
             })}
           </g>`)}
           ${cols.map((c, ci) => colLabel(ci) && html`<text key=${ci}
             transform=${`translate(${LW + ci * CW + CW / 2},${rowsLabels.length * CH + 8}) rotate(-90)`}
-            text-anchor="end" dominant-baseline="middle" font-size="14" fill="rgba(0,0,0,0.75)">${colLabel(ci)}</text>`)}
+            text-anchor="end" dominant-baseline="middle" font-size="12" fill="rgba(0,0,0,0.75)">${colLabel(ci)}</text>`)}
         </svg>
         <${Typography} variant="body2" color="text.secondary" align="center">${xTitle}<//>
       <//>
