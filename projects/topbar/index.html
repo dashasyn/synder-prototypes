@@ -107,9 +107,7 @@
   .top{justify-content:flex-start;gap:16px}   /* v2: chat banner left, groups right */
   .top .bar-left{flex-shrink:0}
   #content{overflow:auto}
-  .tb-drawer{position:fixed;top:0;right:0;bottom:0;width:400px;background:var(--bg-surface);box-shadow:var(--shadow-menu);padding:16px;z-index:300;box-sizing:border-box}
-  .tb-drawer-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;font-size:16px}
-  .tb-drawer p{color:var(--text-secondary)}   /* kit .content gives flex + 24px padding */
+   /* kit .content gives flex + 24px padding */
   h1:focus,h2:focus{outline:none}
   h1{font-size:24px;font-weight:400;margin:0 0 8px}
 
@@ -341,7 +339,6 @@
     <button data-st="auto" onclick="setTb('auto')">Auto-charge</button>
     <button data-st="limit" onclick="setTb('limit')">Limit</button>
     <button data-st="unl" onclick="setTb('unl')">Unlimited</button>
-    <button data-st="chat" onclick="setTb('chat')">Chat banner</button>
     <button data-st="nosyndy" onclick="setTb('nosyndy')">No Syndy</button>
   </div>
   <span class="vs-note"></span>
@@ -368,7 +365,6 @@
   <div class="main">
     <div class="top">
       <div class="bar-left"><span class="tooltip-wrap" id="bar-tip-wrap"><button class="sb-collapse sb-toggle bar-toggle" id="sb-collapse-bar" onclick="toggleCollapse()"></button><span class="tooltip" id="bar-tip" role="tooltip">Collapse menu</span></span></div>
-      <div class="tb-chat" id="tb-chat" hidden>Have issues with the synchronization? We can help you to set up account for free.&ensp;<button type="button" class="tb-linkbtn" onclick="toast('Opens the HubSpot chat')">Chat with a Synder Specialist</button></div>
       <div class="tb-right">
         <div class="tb-group" id="tb-status">
           <div class="tb-sync-wrap" id="tb-sync-wrap">
@@ -977,7 +973,14 @@ window.addEventListener('hashchange', function(){ render(); var h = document.que
 applyMode();
 setView((function(){ try { return sessionStorage.getItem('sb-condensed-view') || 'pt'; } catch(e){ return 'pt'; } })());
 </script>
-<aside id="syndy-drawer" class="tb-drawer" hidden aria-label="Syndy"><div class="tb-drawer-head"><b>Syndy</b><button type="button" class="btn-icon" aria-label="Close Syndy" onclick="toggleSyndy()"><span class="material-icons">close</span></button></div><p>[Syndy drawer — not part of this prototype]</p></aside>
+<aside id="syndy-drawer" class="tb-drawer" role="complementary" aria-labelledby="syndy-h" hidden>
+  <div class="tb-drawer-head"><img src="assets/syndy-avatar.png" alt=""><h2 id="syndy-h" tabindex="-1">Syndy</h2>
+    <button type="button" class="btn-icon" aria-label="More actions" title="More actions"><span class="material-icons">more_vert</span></button>
+    <button type="button" class="btn-icon" aria-label="Close Syndy" title="Close Syndy" onclick="toggleSyndy()"><span class="material-icons">close</span></button></div>
+  <div class="tabs" role="tablist" aria-label="Syndy"><button type="button" class="tab active" role="tab" aria-selected="true">Chat</button><button type="button" class="tab" role="tab" aria-selected="false">History</button><button type="button" class="tab" role="tab" aria-selected="false">Activity</button></div>
+  <div class="tb-drawer-body">[Syndy chat — not part of this prototype]</div>
+  <div class="tb-drawer-composer"><textarea rows="1" aria-label="Message Syndy" placeholder="Ask about a sync, a rule or a setting"></textarea><button type="button" class="btn">Send</button></div>
+</aside>
 
 <script src="../../ui-kit/synder-tooltip.js"></script>
 <script>
@@ -990,7 +993,6 @@ var TB = {
   auto:    { left:-35,   plan:[-35,5000],    add:0,    till:'Jan 31, 2027', alert:'auto' },
   limit:   { left:-500,  plan:[-500,5000],   add:0,    till:'Jan 31, 2027', blocked:120, alert:'limit', upgrade:true },
   unl:     { unlimited:true },
-  chat:    { trial:true,  left:120,   plan:[80,100],      add:40,   till:'Jan 5, 2027', chat:true },
   nosyndy: { left:5430,  plan:[4230,5000],   add:1200, till:'Jan 31, 2027', noSyndy:true }
 };
 var ALERTS = {   // NegativeBalanceAlert.tsx, verbatim
@@ -1001,13 +1003,11 @@ var ALERTS = {   // NegativeBalanceAlert.tsx, verbatim
 var tbState = (function(){ try { return sessionStorage.getItem('tb-state') || 'paid'; } catch(e){ return 'paid'; } })();
 if (!TB[tbState]) tbState = 'paid';
 function fmt(n){ return (n < 0 ? '-' : '') + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
-function setTb(k){ tbState = k; try { sessionStorage.setItem('tb-state', k); } catch(e){} closeTbAll(); renderTop(); }
+function setTb(k){ var d = document.getElementById('syndy-drawer'); if (d && !d.hidden && (TB[k].noSyndy)) toggleSyndy(); tbState = k; try { sessionStorage.setItem('tb-state', k); } catch(e){} closeTbAll(); renderTop(); }
 function isSummary(){ return view === 'summary'; }
 function renderTop(){
   var d = TB[tbState], sum = isSummary();
   document.querySelectorAll('#tb-states button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-st') === tbState); });
-  // chat banner: big trial accounts only; never with Connect AI
-  document.getElementById('tb-chat').hidden = !d.chat;
   // sync counter (hidden for Insights-only / RevRec-only, not modelled here)
   var lbl = sum ? 'Balance:' : (d.trial ? 'Trial syncs:' : 'Syncs left:');
   var btn = document.getElementById('tb-sync');
@@ -1023,9 +1023,9 @@ function renderTop(){
   var ai = '';
   if (sum) ai = '';
   else if (!d.noSyndy) ai = '<button type="button" class="tb-pill" id="tb-syndy" aria-expanded="false" aria-controls="syndy-drawer" onclick="toggleSyndy()"><img class="tb-av" src="assets/syndy-avatar.png" alt="">Ask Syndy</button>';
-  else if (!d.chat) ai = '<a class="tb-pill" id="tb-connect" href="#ai-hub" aria-label="Connect AI assistant: Claude, ChatGPT, Cursor and others"><span class="tb-logos" aria-hidden="true"><img src="assets/claude.svg" alt=""><img src="assets/openai.svg" alt=""><img src="assets/cursor.svg" alt=""></span>Connect AI assistant</a>';
+  else ai = '<a class="tb-pill" id="tb-connect" href="#ai-hub" aria-label="Connect AI assistant: Claude, ChatGPT, Cursor and others"><span class="tb-logos" aria-hidden="true"><img src="assets/claude.svg" alt=""><img src="assets/openai.svg" alt=""><img src="assets/cursor.svg" alt=""></span>Connect AI assistant</a>';
   document.getElementById('tb-ai').innerHTML = ai;
-  document.getElementById('tb-ai').hidden = !ai;
+  document.getElementById('tb-ai').style.display = ai ? '' : 'none';   // .tb-group sets display, so [hidden] alone keeps the 24px gap
   // profile menu: the person only (+ internal admin link in the Admin view)
   var pm = '';
   if (view === 'admin') pm += '<a class="dropdown-item tb-internal" role="menuitem" href="#admin">Current organization admin page (A)</a><div class="dropdown-divider"></div>';
@@ -1073,9 +1073,16 @@ function closeTbAll(except){
 document.addEventListener('click', function(e){ if (!e.target.closest('.dropdown') && !e.target.closest('#tb-sync-wrap')) closeTbAll(); });
 document.addEventListener('keydown', function(e){ if (e.key === 'Escape' && !pop.hidden) { popOpen(false); syncBtn.focus(); } });
 /* Syndy: pressed look while the drawer is open */
-function toggleSyndy(){ var b = document.getElementById('tb-syndy'), d = document.getElementById('syndy-drawer'), open = b.getAttribute('aria-expanded') !== 'true';
-  b.setAttribute('aria-expanded', open ? 'true' : 'false'); d.hidden = !open; }
-var _setView = setView; setView = function(v){ _setView(v); renderTop(); };
+/* production SyndyDrawer: under the top bar; pushes the content at >= 1440px, overlays below; focus to the heading, back to the button on close */
+function placeSyndy(){ var d = document.getElementById('syndy-drawer'), top = document.querySelector('.top').getBoundingClientRect().bottom, push = window.innerWidth >= 1440;
+  d.style.top = top + 'px'; d.classList.toggle('is-push', push);
+  document.getElementById('content').style.paddingRight = (!d.hidden && push) ? (24 + d.offsetWidth) + 'px' : ''; }
+function toggleSyndy(){ var b = document.getElementById('tb-syndy'), d = document.getElementById('syndy-drawer'), open = d.hidden;
+  d.hidden = !open; if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false');
+  document.getElementById('syndy-h').textContent = 'Syndy · ' + (document.getElementById('org-nm').textContent || '');
+  placeSyndy(); if (open) document.getElementById('syndy-h').focus(); else if (b) b.focus(); }
+window.addEventListener('resize', placeSyndy);
+var _setView = setView; setView = function(v){ var d = document.getElementById('syndy-drawer'); if (v === 'summary' && !d.hidden) toggleSyndy(); _setView(v); renderTop(); };
 renderTop();
 </script>
 </body>
