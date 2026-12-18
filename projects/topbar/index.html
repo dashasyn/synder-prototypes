@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Top bar — states</title>
 <link rel="stylesheet" href="../../ui-kit/synder-ui-kit.css">
-<link rel="stylesheet" href="../../ui-kit/proposed.css?v=20261218g">
+<link rel="stylesheet" href="../../ui-kit/proposed.css?v=20261218h">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined">
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
@@ -328,7 +328,7 @@
     <button id="vs-pt" onclick="setView('pt')">Per transaction</button>
     <button id="vs-sum" onclick="setView('summary')">Summary</button>
     <button id="vs-adm" class="on" onclick="setView('admin')">Admin</button>
-    <button id="vs-acc" onclick="setView('accountant')">Accountant</button>
+    <button id="vs-acc" onclick="setView('accountant')" hidden>Accountant</button>
   </div>
 
   <span class="vs-label" style="margin-left:12px">State</span>
@@ -337,12 +337,18 @@
     <button data-st="paid" onclick="setTb('paid')">Paid</button>
     <button data-st="zero" onclick="setTb('zero')">0 left</button>
     <button data-st="neg" onclick="setTb('neg')">Negative</button>
-    <button data-st="auto" onclick="setTb('auto')">Auto-charge</button>
+    <button data-st="auto" onclick="setTb('auto')" title="Negative, auto-charge on">Auto</button>
     <button data-st="limit" onclick="setTb('limit')">Limit</button>
     <button data-st="unl" onclick="setTb('unl')">Unlimited</button>
     <button data-st="nosyndy" onclick="setTb('nosyndy')">No Syndy</button>
   </div>
-  <div class="vs-opts"><button type="button" onclick="replayGlint()">Replay glint</button></div>
+  <span class="vs-label" style="margin-left:12px">Add syncs</span>
+  <div class="vs-opts" id="tb-low-opts">
+    <button type="button" title="Blue text" data-low="link" onclick="setLow('link')">1</button>
+    <button type="button" title="Red outlined" data-low="outlined" onclick="setLow('outlined')">2</button>
+    <button type="button" title="Red text" data-low="text" onclick="setLow('text')">3</button>
+  </div>
+  <div class="vs-opts"><button type="button" onclick="replayGlint()" title="Replay the Ask Syndy glint">Replay</button></div>
   <span class="vs-note"></span>
 </div>
 <div class="app">
@@ -368,7 +374,7 @@
     <div class="top">
       <div class="bar-left"><span class="tooltip-wrap" id="bar-tip-wrap"><button class="sb-collapse sb-toggle bar-toggle" id="sb-collapse-bar" onclick="toggleCollapse()"></button><span class="tooltip" id="bar-tip" role="tooltip">Collapse menu</span></span></div>
       <div class="tb-right">
-        <div class="tb-group" id="tb-status">
+        <div class="tb-group tb-status" id="tb-status">
           <div class="tb-sync-wrap" id="tb-sync-wrap">
             <button type="button" class="tb-sync" id="tb-sync" aria-haspopup="dialog" aria-expanded="false" aria-controls="tb-pop"><span id="tb-lbl">Syncs left:</span><b id="tb-num">0</b></button>
             <div class="tb-pop" id="tb-pop" role="dialog" aria-label="Sync balance details" hidden></div>
@@ -1002,6 +1008,8 @@ var ALERTS = {   // NegativeBalanceAlert.tsx, verbatim
   auto:  'To cover a negative balance, Synder automatically adds package(s) of 500 syncs. The additional cost will be settled automatically in the next daily charge.',
   off:   'Negative balance reached. Upgrade your plan to continue syncing.'
 };
+var tbLow = (function(){ try { return sessionStorage.getItem('tb-low') || 'text'; } catch(e){ return 'text'; } })();
+function setLow(k){ tbLow = k; try { sessionStorage.setItem('tb-low', k); } catch(e){} renderTop(); }
 var tbState = (function(){ try { return sessionStorage.getItem('tb-state') || 'paid'; } catch(e){ return 'paid'; } })();
 if (!TB[tbState]) tbState = 'paid';
 function fmt(n){ return (n < 0 ? '-' : '') + Math.abs(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ','); }
@@ -1018,7 +1026,11 @@ function renderTop(){
   btn.classList.toggle('is-low', !d.unlimited && d.left <= 0);
   if (d.unlimited) { btn.setAttribute('data-static', ''); btn.removeAttribute('aria-haspopup'); btn.removeAttribute('aria-expanded'); }
   else { btn.removeAttribute('data-static'); btn.setAttribute('aria-haspopup', 'dialog'); btn.setAttribute('aria-expanded', 'false'); }
-  document.getElementById('tb-add').style.display = (d.unlimited || d.left > 0) ? 'none' : '';   // kit .btn sets display, so [hidden] alone loses
+  var low = !d.unlimited && d.left <= 0, st = document.getElementById('tb-status');
+  document.getElementById('tb-add').style.display = low ? '' : 'none';
+  st.classList.toggle('is-low', low);   // light red block at 0 or below (Ignat sketch 2026-12-18)
+  ['link', 'outlined', 'text'].forEach(function(k){ st.classList.toggle('tb-low--' + k, k === tbLow); });
+  document.querySelectorAll('#tb-low-opts button').forEach(function(b){ b.classList.toggle('on', b.getAttribute('data-low') === tbLow); });   // kit .btn sets display, so [hidden] alone loses
   document.getElementById('tb-add').textContent = sum ? 'Add balance' : 'Add syncs';
   document.getElementById('tb-pop').innerHTML = d.unlimited ? '' : popHtml(d, sum);
   // one AI button: Syndy wins; Connect AI only where Syndy is hidden; Daily Summary gets neither
