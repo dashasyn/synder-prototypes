@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Top bar — states</title>
 <link rel="stylesheet" href="../../ui-kit/synder-ui-kit.css">
-<link rel="stylesheet" href="../../ui-kit/proposed.css?v=20261218f">
+<link rel="stylesheet" href="../../ui-kit/proposed.css?v=20261218g">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto&display=swap">
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons+Outlined">
 <link rel="stylesheet" href="https://fonts.googleapis.com/icon?family=Material+Icons">
@@ -342,6 +342,7 @@
     <button data-st="unl" onclick="setTb('unl')">Unlimited</button>
     <button data-st="nosyndy" onclick="setTb('nosyndy')">No Syndy</button>
   </div>
+  <div class="vs-opts"><button type="button" onclick="replayGlint()">Replay glint</button></div>
   <span class="vs-note"></span>
 </div>
 <div class="app">
@@ -1083,6 +1084,21 @@ function toggleSyndy(){ var b = document.getElementById('tb-syndy'), d = documen
   document.getElementById('syndy-h').textContent = 'Syndy · ' + (document.getElementById('org-nm').textContent || '');
   placeSyndy(); if (open) document.getElementById('syndy-h').focus(); else if (b) b.focus(); }
 window.addEventListener('resize', placeSyndy);
+/* Ask Syndy glint: 2s and 30s after a page loads, first 2 pages of a session only (Ignat 2026-12-18).
+   In production a page = a full load; here every route change counts as one. */
+var GLINT_KEY = 'syndy-glint-pages', GLINT_PAGES = 2, glintTimers = [];
+function glintOnce(){ var b = document.getElementById('tb-syndy'); if (!b || b.getAttribute('aria-expanded') === 'true') return;
+  if (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  b.classList.remove('is-glint'); void b.offsetWidth; b.classList.add('is-glint');
+  b.addEventListener('animationend', function(){ b.classList.remove('is-glint'); }, { once: true }); }
+function glintPage(){ glintTimers.forEach(clearTimeout); glintTimers = [];
+  var n = 0; try { n = +sessionStorage.getItem(GLINT_KEY) || 0; } catch(e){}
+  if (n >= GLINT_PAGES) return;
+  try { sessionStorage.setItem(GLINT_KEY, n + 1); } catch(e){}
+  glintTimers = [setTimeout(glintOnce, 2000), setTimeout(glintOnce, 30000)]; }
+function replayGlint(){ try { sessionStorage.removeItem(GLINT_KEY); } catch(e){} glintPage(); toast('Glint reset: it plays on the next 2 pages'); }
+window.addEventListener('hashchange', glintPage);
+glintPage();
 var _setView = setView; setView = function(v){ var d = document.getElementById('syndy-drawer'); if (v === 'summary' && !d.hidden) toggleSyndy(); _setView(v); renderTop(); };
 renderTop();
 </script>
